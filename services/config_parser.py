@@ -308,7 +308,7 @@ class ConfigParser:
             '计算机': '计算机科学', '英语': '英语', '语文': '语文'
         }
         question_type_mapping = {
-            'MULTIPLE_CHOICE': '选择题', 'TRUE_FALSE': '判断题',
+            'SINGLE_CHOICE': '单选题', 'MULTIPLE_CHOICE': '多选题', 'TRUE_FALSE': '判断题',
             'FILL_BLANK': '填空题', 'SHORT_ANSWER': '简答题', 'ESSAY': '论述题'
         }
         difficulty_mapping = {
@@ -327,8 +327,23 @@ class ConfigParser:
         subject_desc = subject_mapping.get(config.subject, config.subject)
         question_type_desc = question_type_mapping.get(config.question_type, config.question_type)
         difficulty_desc = difficulty_mapping.get(config.difficulty, config.difficulty)
+        
+        # 获取标准化的题目类型
+        normalized_type = self._get_question_type_key(config.question_type)
+        
+        # 根据题目类型生成不同的提示词
+        if normalized_type == 'single_choice':
+            prompt = self._generate_single_choice_prompt(grade_desc, subject_desc, question_type_desc, difficulty_desc, config)
+        elif normalized_type == 'multiple_choice':
+            prompt = self._generate_multiple_choice_prompt(grade_desc, subject_desc, question_type_desc, difficulty_desc, config)
+        else:
+            prompt = self._generate_other_type_prompt(grade_desc, subject_desc, question_type_desc, difficulty_desc, config, normalized_type)
 
-        prompt = f"""你是一个专业的{subject_desc}教师，需要为{grade_desc}学生生成关于{config.topic}的{question_type_desc}。
+        return prompt
+
+    def _generate_single_choice_prompt(self, grade_desc: str, subject_desc: str, question_type_desc: str, difficulty_desc: str, config) -> str:
+        """生成单选题提示词"""
+        return f"""你是一个专业的{subject_desc}教师，需要为{grade_desc}学生生成关于{config.topic}的{question_type_desc}。
 
 要求：
 1. 难度等级：{difficulty_desc}
@@ -339,9 +354,74 @@ class ConfigParser:
 {{
   "questions": [
     {{
-      "type": "{self._get_question_type_key(config.question_type)}",
+      "type": "single_choice",
       "content": "题目内容",
-      "options": ["选项A", "选项B", "选项C", "选项D"],  # 仅选择题需要
+      "options": ["选项A", "选项B", "选项C", "选项D"],
+      "correct_answer": "A",
+      "explanation": "详细解析",
+      "score": 10
+    }}
+  ]
+}}
+
+单选题特殊要求：
+- 必须包含4个选项，且只有一个正确答案
+- correct_answer必须是选项字母（"A"、"B"、"C"、"D"中的一个）
+- 其他三个选项必须是明确的错误答案
+- 每个选项都应该是合理的干扰项，但只有一个是正确的
+- 避免生成"以下哪个不是..."类型的题目
+- 题目表述要清晰明确，避免歧义
+- 确保知识点准确，不要出现概念错误
+"""
+
+    def _generate_multiple_choice_prompt(self, grade_desc: str, subject_desc: str, question_type_desc: str, difficulty_desc: str, config) -> str:
+        """生成多选题提示词"""
+        return f"""你是一个专业的{subject_desc}教师，需要为{grade_desc}学生生成关于{config.topic}的{question_type_desc}。
+
+要求：
+1. 难度等级：{difficulty_desc}
+2. 题目数量：{config.question_count}
+3. 基于以下知识库内容：{config.knowledge_base}
+
+请严格按照以下JSON格式输出：
+{{
+  "questions": [
+    {{
+      "type": "multiple_choice",
+      "content": "题目内容",
+      "options": ["选项A", "选项B", "选项C", "选项D"],
+      "correct_answer": "ABC",
+      "explanation": "详细解析",
+      "score": 10
+    }}
+  ]
+}}
+
+多选题特殊要求：
+- 必须包含4个选项，且有2-3个正确答案（不能全部正确或只有1个正确）
+- correct_answer必须是多个选项字母的组合（如"AB"、"ACD"、"BCD"等）
+- 正确答案字母必须按字母顺序排列（如"ABC"而不是"BAC"）
+- 题目内容应明确表示这是多选题（如"以下哪些选项是正确的"、"下列说法正确的有"等）
+- 每个选项的正确性应该相对独立，避免选项间的逻辑依赖
+- 确保有足够的正确选项和错误选项作为干扰项
+- 题目表述要清晰明确，让学生知道需要选择多个答案
+"""
+
+    def _generate_other_type_prompt(self, grade_desc: str, subject_desc: str, question_type_desc: str, difficulty_desc: str, config, normalized_type: str) -> str:
+        """生成其他类型题目的提示词"""
+        return f"""你是一个专业的{subject_desc}教师，需要为{grade_desc}学生生成关于{config.topic}的{question_type_desc}。
+
+要求：
+1. 难度等级：{difficulty_desc}
+2. 题目数量：{config.question_count}
+3. 基于以下知识库内容：{config.knowledge_base}
+
+请严格按照以下JSON格式输出：
+{{
+  "questions": [
+    {{
+      "type": "{normalized_type}",
+      "content": "题目内容",
       "correct_answer": "标准答案",
       "explanation": "详细解析",
       "score": 10
@@ -350,35 +430,17 @@ class ConfigParser:
 }}
 
 答案格式要求：
-- 选择题：correct_answer必须是选项字母（如"A"、"B"、"C"、"D"）
 - 判断题：correct_answer必须是"正确"或"错误"
 - 填空题：correct_answer为标准答案文本
 - 简答题：correct_answer为关键要点，用逗号分隔
 - 论述题：correct_answer为完整的标准答案
 
 注意：
-- 选择题需要4个选项，且correct_answer必须对应其中一个选项
 - 判断题只需要题目内容和正确答案
 - 填空题和简答题需要提供标准答案
 - 每题分值为10分
 - explanation字段提供详细的知识点解析
-
-特别注意：
-- 选择题必须包含"options"字段，且为包含4个选项的列表
-- correct_answer和explanation字段必须准确填写
-- 缺少必需字段将导致题目生成失败
-
-逻辑检查要求：
-- 选择题必须确保只有一个正确答案，其他三个选项必须是明确的错误答案
-- correct_answer必须与options中的某个选项对应（通过选项字母）
-- 避免生成"以下哪个不是..."类型的题目，除非确实存在明确的错误选项
-- 每个选项都应该是合理的干扰项，但只有一个是正确的
-- 题目表述要清晰明确，避免歧义
-- 确保知识点准确，不要出现概念错误
-
 """
-
-        return prompt
 
     def _get_question_type_key(self, question_type: str) -> str:
         """获取题目类型对应的标准键名

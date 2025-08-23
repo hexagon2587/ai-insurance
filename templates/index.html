@@ -56,12 +56,23 @@
             <div class="question-content">
                 <div class="question-text" id="question-text"></div>
 
-                <!-- 选择题选项 -->
+                <!-- 单选题选项 -->
+                <div id="single-choice-options" class="options-container hidden">
+                    <button class="option-btn" data-option="A" id="single-option-A"></button>
+                    <button class="option-btn" data-option="B" id="single-option-B"></button>
+                    <button class="option-btn" data-option="C" id="single-option-C"></button>
+                    <button class="option-btn" data-option="D" id="single-option-D"></button>
+                </div>
+
+                <!-- 多选题选项 -->
                 <div id="multiple-choice-options" class="options-container hidden">
-                    <button class="option-btn" data-option="A" id="option-A"></button>
-                    <button class="option-btn" data-option="B" id="option-B"></button>
-                    <button class="option-btn" data-option="C" id="option-C"></button>
-                    <button class="option-btn" data-option="D" id="option-D"></button>
+                    <div class="multiple-choice-wrapper">
+                        <button class="option-btn multiple-option" data-option="A" id="multiple-option-A"></button>
+                        <button class="option-btn multiple-option" data-option="B" id="multiple-option-B"></button>
+                        <button class="option-btn multiple-option" data-option="C" id="multiple-option-C"></button>
+                        <button class="option-btn multiple-option" data-option="D" id="multiple-option-D"></button>
+                    </div>
+                    <button class="submit-btn" id="submit-multiple-choice-btn">提交答案</button>
                 </div>
 
                 <!-- 判断题选项 -->
@@ -139,9 +150,9 @@
                 <div id="wrong-questions-list"></div>
             </div>
             
-            <div class="challenge-again-section">
-                <p class="challenge-text">仍有余力？再次挑战！</p>
-                <button class="submit-btn challenge-btn" id="challenge-again-btn">再次挑战</button>
+            <div class="result-actions">
+                <button class="action-btn retry-btn" id="challenge-again-btn">重试</button>
+                <button class="action-btn export-btn" id="export-result-btn">导出做题结果</button>
             </div>
         </div>
     </div>

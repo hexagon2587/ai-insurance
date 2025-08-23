@@ -11,6 +11,7 @@ from enum import Enum
 
 class QuestionType(Enum):
     """题目类型枚举"""
+    SINGLE_CHOICE = "single_choice"
     MULTIPLE_CHOICE = "multiple_choice"
     TRUE_FALSE = "true_false"
     FILL_BLANK = "fill_blank"
@@ -40,10 +41,26 @@ class Question:
     options: Optional[List[str]] = None
     scoring_criteria: Optional[Dict] = None  # 新增评分标准字段
     def is_multiple_choice(self) -> bool:
-        """判断是否为选择题
+        """判断是否为选择题（包括单选和多选）
 
         Returns:
             bool: 是否为选择题
+        """
+        return self.type in [QuestionType.SINGLE_CHOICE, QuestionType.MULTIPLE_CHOICE]
+    
+    def is_single_choice(self) -> bool:
+        """判断是否为单选题
+
+        Returns:
+            bool: 是否为单选题
+        """
+        return self.type == QuestionType.SINGLE_CHOICE
+    
+    def is_multi_choice(self) -> bool:
+        """判断是否为多选题
+
+        Returns:
+            bool: 是否为多选题
         """
         return self.type == QuestionType.MULTIPLE_CHOICE
 

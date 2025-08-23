@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>图片导出测试工具</title>
+    <style>
+        body {
+            font-family: 'Microsoft YaHei', sans-serif;
+            margin: 0;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+        
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 16px;
+            padding: 30px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.1);
+        }
+        
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        
+        .header h1 {
+            color: #7952BF;
+            margin: 0 0 10px 0;
+            font-size: 32px;
+        }
+        
+        .header p {
+            color: #666;
+            margin: 0;
+            font-size: 16px;
+        }
+        
+        .test-section {
+            background: #f8f9ff;
+            border-radius: 12px;
+            padding: 25px;
+            margin-bottom: 20px;
+            border-left: 4px solid #7952BF;
+        }
+        
+        .test-section h3 {
+            color: #7952BF;
+            margin: 0 0 15px 0;
+            font-size: 20px;
+        }
+        
+        .form-group {
+            margin-bottom: 15px;
+        }
+        
+        .form-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: 600;
+            color: #333;
+        }
+        
+        .form-group input, .form-group select {
+            width: 100%;
+            padding: 10px;
+            border: 2px solid #e8ecf4;
+            border-radius: 8px;
+            font-size: 14px;
+            box-sizing: border-box;
+        }
+        
+        .form-group input:focus, .form-group select:focus {
+            outline: none;
+            border-color: #7952BF;
+        }
+        
+        .btn {
+            background: linear-gradient(135deg, #7952BF, #9c88ff);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            margin: 5px;
+            transition: all 0.3s ease;
+        }
+        
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(121, 82, 191, 0.3);
+        }
+        
+        .btn-secondary {
+            background: linear-gradient(135deg, #6c757d, #495057);
+        }
+        
+        .btn-success {
+            background: linear-gradient(135deg, #28a745, #20c997);
+        }
+        
+        .btn-danger {
+            background: linear-gradient(135deg, #dc3545, #e74c3c);
+        }
+        
+        .result-preview {
+            background: white;
+            border: 2px solid #e8ecf4;
+            border-radius: 12px;
+            padding: 20px;
+            margin-top: 20px;
+            min-height: 200px;
+        }
+        
+        .status {
+            padding: 10px 15px;
+            border-radius: 8px;
+            margin: 10px 0;
+            font-weight: 600;
+        }
+        
+        .status.success {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        
+        .status.error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+        
+        .status.info {
+            background: #d1ecf1;
+            color: #0c5460;
+            border: 1px solid #bee5eb;
+        }
+        
+        .grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+        }
+        
+        @media (max-width: 768px) {
+            .grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🧪 图片导出测试工具</h1>
+            <p>快速测试知识点评测系统的图片导出功能</p>
+        </div>
+        
+        <div class="test-section">
+            <h3>📝 模拟测试数据</h3>
+            <div class="grid">
+                <div class="form-group">
+                    <label for="studentName">学生姓名</label>
+                    <input type="text" id="studentName" value="张三" placeholder="请输入学生姓名">
+                </div>
+                <div class="form-group">
+                    <label for="studentId">学号</label>
+                    <input type="text" id="studentId" value="2024001" placeholder="请输入学号">
+                </div>
+                <div class="form-group">
+                    <label for="finalScore">最终得分</label>
+                    <input type="number" id="finalScore" value="85" min="0" max="100" placeholder="0-100">
+                </div>
+                <div class="form-group">
+                    <label for="finalTime">答题用时（秒）</label>
+                    <input type="number" id="finalTime" value="120" min="1" placeholder="答题用时">
+                </div>
+                <div class="form-group">
+                    <label for="totalQuestions">总题数</label>
+                    <input type="number" id="totalQuestions" value="10" min="1" placeholder="总题数">
+                </div>
+                <div class="form-group">
+                    <label for="wrongCount">错题数</label>
+                    <input type="number" id="wrongCount" value="2" min="0" placeholder="错题数">
+                </div>
+            </div>
+        </div>
+        
+        <div class="test-section">
+            <h3>🎨 导出设置</h3>
+            <div class="grid">
+                <div class="form-group">
+                    <label for="exportWidth">图片宽度</label>
+                    <select id="exportWidth">
+                        <option value="900">900px (推荐)</option>
+                        <option value="800">800px</option>
+                        <option value="1000">1000px</option>
+                        <option value="1200">1200px</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="exportScale">图片质量</label>
+                    <select id="exportScale">
+                        <option value="1">标准 (1x)</option>
+                        <option value="2" selected>高清 (2x)</option>
+                        <option value="3">超高清 (3x)</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+        
+        <div class="test-section">
+            <h3>🚀 测试操作</h3>
+            <button class="btn" onclick="generateTestImage()">🖼️ 生成测试图片</button>
+            <button class="btn btn-secondary" onclick="previewHTML()">👀 预览HTML</button>
+            <button class="btn btn-success" onclick="testWatermark()">💧 测试水印</button>
+            <button class="btn btn-danger" onclick="clearResults()">🗑️ 清空结果</button>
+        </div>
+        
+        <div class="result-preview" id="resultPreview">
+            <p style="text-align: center; color: #666; font-style: italic;">测试结果将在这里显示...</p>
+        </div>
+    </div>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script>
+        // 生成测试图片
+        function generateTestImage() {
+            showStatus('正在生成测试图片...', 'info');
+            
+            const testData = getTestData();
+            const container = createTestContainer(testData);
+            
+            document.body.appendChild(container);
+            
+            const width = parseInt(document.getElementById('exportWidth').value);
+            const scale = parseInt(document.getElementById('exportScale').value);
+            
+            html2canvas(container, {
+                backgroundColor: '#ffffff',
+                scale: scale,
+                useCORS: true,
+                allowTaint: true,
+                width: width,
+                height: 1200,
+                logging: false
+            }).then(canvas => {
+                // 添加水印
+                addTestWatermark(canvas);
+                
+                // 显示结果
+                displayResult(canvas);
+                
+                // 下载图片
+                downloadTestImage(canvas, testData.studentName);
+                
+                document.body.removeChild(container);
+                showStatus('图片生成成功！', 'success');
+            }).catch(error => {
+                console.error('生成图片失败:', error);
+                document.body.removeChild(container);
+                showStatus('图片生成失败: ' + error.message, 'error');
+            });
+        }
+        
+        // 获取测试数据
+        function getTestData() {
+            return {
+                studentName: document.getElementById('studentName').value || '张三',
+                studentId: document.getElementById('studentId').value || '2024001',
+                finalScore: document.getElementById('finalScore').value || '85',
+                finalTime: document.getElementById('finalTime').value || '120',
+                totalQuestions: parseInt(document.getElementById('totalQuestions').value) || 10,
+                wrongCount: parseInt(document.getElementById('wrongCount').value) || 2
+            };
+        }
+        
+        // 创建测试容器
+        function createTestContainer(data) {
+            const container = document.createElement('div');
+            container.style.cssText = `
+                position: absolute;
+                top: -9999px;
+                left: -9999px;
+                width: ${document.getElementById('exportWidth').value}px;
+                padding: 50px;
+                background: linear-gradient(135deg, #f8f9ff 0%, #ffffff 100%);
+                font-family: 'Microsoft YaHei', sans-serif;
+                color: #333;
+                box-sizing: border-box;
+                border-radius: 16px;
+                box-shadow: 0 8px 32px rgba(121, 82, 191, 0.1);
+            `;
+            
+            const correctCount = data.totalQuestions - data.wrongCount;
+            
+            container.innerHTML = `
+                <!-- 头部标题区域 -->
+                <div style="text-align: center; margin-bottom: 40px; position: relative;">
+                    <div style="background: linear-gradient(135deg, #7952BF, #9c88ff); padding: 25px; border-radius: 16px; color: white; box-shadow: 0 4px 20px rgba(121, 82, 191, 0.3);">
+                        <h1 style="font-size: 36px; margin: 0 0 8px 0; font-weight: 700; letter-spacing: 2px;">知识点评测系统</h1>
+                        <div style="font-size: 18px; opacity: 0.9; font-weight: 300;">Knowledge Assessment System</div>
+                    </div>
+                    <div style="background: white; margin-top: -10px; padding: 20px 30px 15px; border-radius: 12px; box-shadow: 0 4px 16px rgba(0,0,0,0.1);">
+                        <h2 style="color: #7952BF; font-size: 24px; margin: 0; font-weight: 600;">📊 测试结果报告</h2>
+                    </div>
+                </div>
+                
+                <!-- 学生信息卡片 -->
+                <div style="background: white; padding: 30px; border-radius: 16px; margin-bottom: 25px; box-shadow: 0 4px 20px rgba(0,0,0,0.08); border: 1px solid #e8ecf4;">
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 25px; align-items: center;">
+                        <div style="display: flex; align-items: center; gap: 15px;">
+                            <div style="width: 50px; height: 50px; background: linear-gradient(135deg, #7952BF, #9c88ff); border-radius: 50%; display: flex; align-items: center; justify-content: center; color: white; font-size: 20px; font-weight: bold;">👤</div>
+                            <div>
+                                <div style="font-size: 14px; color: #666; margin-bottom: 4px;">学生姓名</div>
+                                <div style="font-size: 20px; font-weight: 600; color: #333;">${data.studentName}</div>
+                            </div>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 15px;">
+                            <div style="width: 50px; height: 50px; background: linear-gradient(135deg, #28a745, #20c997); border-radius: 50%; display: flex; align-items: center; justify-content: center; color: white; font-size: 20px; font-weight: bold;">🎓</div>
+                            <div>
+                                <div style="font-size: 14px; color: #666; margin-bottom: 4px;">学号</div>
+                                <div style="font-size: 20px; font-weight: 600; color: #333;">${data.studentId}</div>
+                            </div>
+                        </div>
+                    </div>
+                    <hr style="border: none; height: 1px; background: linear-gradient(90deg, transparent, #e8ecf4, transparent); margin: 25px 0;">
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 25px;">
+                        <div style="display: flex; align-items: center; gap: 15px;">
+                            <div style="width: 50px; height: 50px; background: linear-gradient(135deg, #ffc107, #ffb300); border-radius: 50%; display: flex; align-items: center; justify-content: center; color: white; font-size: 20px; font-weight: bold;">⏱️</div>
+                            <div>
+                                <div style="font-size: 14px; color: #666; margin-bottom: 4px;">答题用时</div>
+                                <div style="font-size: 20px; font-weight: 600; color: #333;">${data.finalTime} 秒</div>
+                            </div>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 15px;">
+                            <div style="width: 50px; height: 50px; background: linear-gradient(135deg, #dc3545, #e74c3c); border-radius: 50%; display: flex; align-items: center; justify-content: center; color: white; font-size: 20px; font-weight: bold;">🏆</div>
+                            <div>
+                                <div style="font-size: 14px; color: #666; margin-bottom: 4px;">最终得分</div>
+                                <div style="font-size: 24px; font-weight: 700; color: #dc3545;">${data.finalScore} 分</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 答题统计卡片 -->
+                <div style="background: white; border-radius: 16px; padding: 30px; margin-bottom: 25px; box-shadow: 0 4px 20px rgba(0,0,0,0.08); border: 1px solid #e8ecf4;">
+                    <div style="text-align: center; margin-bottom: 25px;">
+                        <h3 style="color: #7952BF; margin: 0; font-size: 22px; font-weight: 600;">📈 答题统计分析</h3>
+                        <div style="width: 60px; height: 3px; background: linear-gradient(90deg, #7952BF, #9c88ff); margin: 10px auto; border-radius: 2px;"></div>
+                    </div>
+                    <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px;">
+                        <div style="text-align: center; padding: 25px 15px; background: linear-gradient(135deg, #f8f9ff, #ffffff); border-radius: 12px; border: 2px solid #e8ecf4;">
+                            <div style="width: 60px; height: 60px; background: linear-gradient(135deg, #6c757d, #495057); border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 15px; color: white; font-size: 24px; font-weight: bold;">${data.totalQuestions}</div>
+                            <div style="font-size: 18px; font-weight: 600; color: #333; margin-bottom: 5px;">总题数</div>
+                            <div style="font-size: 14px; color: #666;">Total Questions</div>
+                        </div>
+                        <div style="text-align: center; padding: 25px 15px; background: linear-gradient(135deg, #f0f9ff, #ffffff); border-radius: 12px; border: 2px solid #28a745;">
+                            <div style="width: 60px; height: 60px; background: linear-gradient(135deg, #28a745, #20c997); border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 15px; color: white; font-size: 24px; font-weight: bold;">${correctCount}</div>
+                            <div style="font-size: 18px; font-weight: 600; color: #28a745; margin-bottom: 5px;">答对题数</div>
+                            <div style="font-size: 14px; color: #666;">Correct Answers</div>
+                        </div>
+                        <div style="text-align: center; padding: 25px 15px; background: linear-gradient(135deg, #fff5f5, #ffffff); border-radius: 12px; border: 2px solid #dc3545;">
+                            <div style="width: 60px; height: 60px; background: linear-gradient(135deg, #dc3545, #e74c3c); border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 15px; color: white; font-size: 24px; font-weight: bold;">${data.wrongCount}</div>
+                            <div style="font-size: 18px; font-weight: 600; color: #dc3545; margin-bottom: 5px;">答错题数</div>
+                            <div style="font-size: 14px; color: #666;">Wrong Answers</div>
+                        </div>
+                    </div>
+                </div>
+                
+                ${data.wrongCount > 0 ? `
+                    <div style="background: white; border-radius: 16px; padding: 30px; box-shadow: 0 4px 20px rgba(0,0,0,0.08); border-left: 6px solid #dc3545;">
+                        <div style="display: flex; align-items: center; gap: 15px; margin-bottom: 25px;">
+                            <div style="width: 50px; height: 50px; background: linear-gradient(135deg, #dc3545, #e74c3c); border-radius: 50%; display: flex; align-items: center; justify-content: center; color: white; font-size: 20px;">❌</div>
+                            <div>
+                                <h3 style="color: #dc3545; margin: 0; font-size: 22px; font-weight: 600;">错题回顾与分析</h3>
+                                <div style="font-size: 14px; color: #666; margin-top: 4px;">Review and Analysis of Wrong Answers</div>
+                            </div>
+                        </div>
+                        <div style="margin-bottom: 20px; background: linear-gradient(135deg, #fff5f5, #ffffff); border-radius: 12px; padding: 20px; border: 1px solid #f8d7da; position: relative; overflow: hidden;">
+                            <div style="position: absolute; top: 0; left: 0; width: 4px; height: 100%; background: linear-gradient(180deg, #dc3545, #e74c3c);"></div>
+                            <div style="display: flex; align-items: flex-start; gap: 15px;">
+                                <div style="width: 30px; height: 30px; background: linear-gradient(135deg, #dc3545, #e74c3c); border-radius: 50%; display: flex; align-items: center; justify-content: center; color: white; font-size: 14px; font-weight: bold; flex-shrink: 0; margin-top: 5px;">1</div>
+                                <div style="flex: 1;">
+                                    <div style="font-size: 16px; font-weight: 600; color: #333; margin-bottom: 12px; line-height: 1.5;">以下哪个选项是正确的数学公式？</div>
+                                    <div style="display: grid; gap: 8px;">
+                                        <div style="display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: #d4edda; border-radius: 8px; border-left: 3px solid #28a745;">
+                                            <span style="color: #28a745; font-weight: bold; font-size: 14px;">✓</span>
+                                            <span style="font-size: 14px; color: #155724;">正确答案: C. a² + b² = c²</span>
+                                        </div>
+                                        <div style="display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: #f8d7da; border-radius: 8px; border-left: 3px solid #dc3545;">
+                                            <span style="color: #dc3545; font-weight: bold; font-size: 14px;">✗</span>
+                                            <span style="font-size: 14px; color: #721c24;">您的答案: A. a + b = c</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                ` : `
+                    <div style="background: linear-gradient(135deg, #f0f9ff, #ffffff); border-radius: 16px; padding: 40px; text-align: center; box-shadow: 0 4px 20px rgba(0,0,0,0.08); border: 3px solid #28a745;">
+                        <div style="width: 80px; height: 80px; background: linear-gradient(135deg, #28a745, #20c997); border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 20px; color: white; font-size: 36px;">🎉</div>
+                        <h3 style="color: #28a745; margin: 0 0 10px 0; font-size: 28px; font-weight: 700;">完美表现！</h3>
+                        <div style="font-size: 18px; color: #666; margin-bottom: 15px;">Perfect Performance!</div>
+                        <div style="background: white; padding: 20px; border-radius: 12px; display: inline-block; box-shadow: 0 2px 10px rgba(0,0,0,0.1);">
+                            <div style="font-size: 16px; color: #333;">🌟 恭喜您全部答对，没有错题！</div>
+                            <div style="font-size: 14px; color: #666; margin-top: 8px;">Congratulations on getting all questions correct!</div>
+                        </div>
+                    </div>
+                `}
+            `;
+            
+            return container;
+        }
+        
+        // 添加测试水印
+        function addTestWatermark(canvas) {
+            const ctx = canvas.getContext('2d');
+            const watermarkText = '知识点评测系统';
+            
+            ctx.save();
+            ctx.globalAlpha = 0.15;
+            ctx.fillStyle = '#7952BF';
+            ctx.font = 'bold 28px Microsoft YaHei';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            
+            const spacing = 150;
+            const rows = Math.ceil(canvas.height / spacing) + 1;
+            const cols = Math.ceil(canvas.width / spacing) + 1;
+            
+            for (let row = 0; row < rows; row++) {
+                for (let col = 0; col < cols; col++) {
+                    ctx.save();
+                    const x = col * spacing + (row % 2) * (spacing / 2);
+                    const y = row * spacing + spacing / 2;
+                    
+                    if (x >= 0 && x <= canvas.width && y >= 0 && y <= canvas.height) {
+                        ctx.translate(x, y);
+                        ctx.rotate(-Math.PI / 6);
+                        ctx.fillText(watermarkText, 0, 0);
+                    }
+                    ctx.restore();
+                }
+            }
+            ctx.restore();
+        }
+        
+        // 显示结果
+        function displayResult(canvas) {
+            const preview = document.getElementById('resultPreview');
+            preview.innerHTML = '';
+            
+            const img = document.createElement('img');
+            img.src = canvas.toDataURL('image/png');
+            img.style.cssText = 'max-width: 100%; height: auto; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1);';
+            
+            const info = document.createElement('div');
+            info.style.cssText = 'margin-top: 15px; padding: 15px; background: #f8f9ff; border-radius: 8px; font-size: 14px; color: #666;';
+            info.innerHTML = `
+                <strong>图片信息：</strong><br>
+                尺寸: ${canvas.width} × ${canvas.height}px<br>
+                大小: ${(canvas.toDataURL('image/png').length * 0.75 / 1024).toFixed(2)} KB<br>
+                格式: PNG
+            `;
+            
+            preview.appendChild(img);
+            preview.appendChild(info);
+        }
+        
+        // 下载测试图片
+        function downloadTestImage(canvas, studentName) {
+            const link = document.createElement('a');
+            const timestamp = new Date().toISOString().slice(0, 19).replace(/[:-]/g, '');
+            const filename = `测试图片_${studentName}_${timestamp}.png`;
+            
+            canvas.toBlob(function(blob) {
+                if (blob) {
+                    const url = URL.createObjectURL(blob);
+                    link.href = url;
+                    link.download = filename;
+                    link.style.display = 'none';
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                    URL.revokeObjectURL(url);
+                }
+            }, 'image/png', 0.9);
+        }
+        
+        // 预览HTML
+        function previewHTML() {
+            const testData = getTestData();
+            const container = createTestContainer(testData);
+            container.style.cssText = `
+                position: static;
+                width: 100%;
+                max-width: 600px;
+                margin: 20px auto;
+                padding: 30px;
+                background: linear-gradient(135deg, #f8f9ff 0%, #ffffff 100%);
+                font-family: 'Microsoft YaHei', sans-serif;
+                color: #333;
+                box-sizing: border-box;
+                border-radius: 16px;
+                box-shadow: 0 8px 32px rgba(121, 82, 191, 0.1);
+            `;
+            
+            const preview = document.getElementById('resultPreview');
+            preview.innerHTML = '';
+            preview.appendChild(container);
+            
+            showStatus('HTML预览已生成', 'success');
+        }
+        
+        // 测试水印
+        function testWatermark() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 400;
+            canvas.height = 300;
+            const ctx = canvas.getContext('2d');
+            
+            // 白色背景
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // 添加水印
+            addTestWatermark(canvas);
+            
+            displayResult(canvas);
+            showStatus('水印测试完成', 'success');
+        }
+        
+        // 清空结果
+        function clearResults() {
+            const preview = document.getElementById('resultPreview');
+            preview.innerHTML = '<p style="text-align: center; color: #666; font-style: italic;">测试结果将在这里显示...</p>';
+            showStatus('结果已清空', 'info');
+        }
+        
+        // 显示状态
+        function showStatus(message, type) {
+            const existingStatus = document.querySelector('.status');
+            if (existingStatus) {
+                existingStatus.remove();
+            }
+            
+            const status = document.createElement('div');
+            status.className = `status ${type}`;
+            status.textContent = message;
+            
+            const container = document.querySelector('.container');
+            container.insertBefore(status, container.firstChild);
+            
+            setTimeout(() => {
+                if (status.parentNode) {
+                    status.remove();
+                }
+            }, 3000);
+        }
+        
+        // 页面加载完成后的初始化
+        document.addEventListener('DOMContentLoaded', function() {
+            showStatus('测试工具已就绪，请设置参数后开始测试', 'info');
+        });
+    </script>
+</body>
+</html>

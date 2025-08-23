@@ -320,22 +320,19 @@ class QuestionService:
             ai_evaluation = "评价生成失败"
 
         # 构建显示用的正确答案
-        # 处理AI返回的格式化答案，确保显示格式统一
+        # 处理AI返回的格式化答案，完全去除"正确答案："前缀
         correct_answer_text = current_question.correct_answer
         
         # 对于选择题，确保答案格式规范
         if current_question.is_multiple_choice():
-            # 如果AI返回的答案已经包含"正确答案:"前缀，则去除重复
-            if correct_answer_text.startswith("正确答案:") or correct_answer_text.startswith("正确答案："):
-                correct_answer_text = correct_answer_text.split(":", 1)[1].strip() if ":" in correct_answer_text else correct_answer_text.split("：", 1)[1].strip()
+            # 去除重复的解释内容
+            correct_answer_text = self._remove_duplicate_content(correct_answer_text)
             
             # 确保选择题答案格式为"选项X"的形式
             if len(correct_answer_text) == 1 and correct_answer_text.isalpha():
                 correct_answer_text = f"选项{correct_answer_text.upper()}"
         
-        display_correct_answer = f"正确答案：{correct_answer_text}"
-        if current_question.explanation:
-            display_correct_answer = f"{display_correct_answer}。{current_question.explanation}"
+        display_correct_answer = correct_answer_text
 
         return {
             "is_correct": is_correct,
@@ -511,6 +508,86 @@ class QuestionService:
 
         # 默认使用精确匹配
         return user_answer == correct_answer
+
+    def _remove_duplicate_content(self, text: str) -> str:
+        """去除文本中的重复内容
+        
+        Args:
+            text: 原始文本
+            
+        Returns:
+            str: 去重后的文本
+        """
+        if not text:
+            return text
+        
+        # 保存原始文本用于兜底
+        original_text = text.strip()
+        
+        # 去除重复的"正确答案："前缀
+        while text.startswith('正确答案：'):
+            text = text[5:].strip()
+            if not text:  # 如果去除前缀后为空，使用原始文本
+                text = original_text
+                break
+        
+        # 如果文本太短，直接返回
+        if len(text) < 10:
+            return text
+        
+        # 按句号分割文本
+        sentences = [s.strip() for s in text.split('。') if s.strip()]
+        
+        # 如果只有一个句子，直接返回
+        if len(sentences) <= 1:
+            result = text
+            if result and not result.endswith('。'):
+                result += '。'
+            return result
+        
+        # 去除重复的句子
+        unique_sentences = []
+        seen = set()
+        
+        for sentence in sentences:
+            # 标准化句子（去除标点符号、空格和数字）
+            normalized = re.sub(r'[^\u4e00-\u9fa5a-zA-Z]', '', sentence.lower())
+            if normalized and len(normalized) > 3 and normalized not in seen:  # 降低最小长度要求
+                seen.add(normalized)
+                unique_sentences.append(sentence)
+        
+        # 如果去重后没有句子了，返回第一个句子
+        if not unique_sentences and sentences:
+            unique_sentences = [sentences[0]]
+        
+        # 进一步检查是否有大段重复内容（只在有多个句子时进行）
+        if len(unique_sentences) > 1:
+            # 检查相邻句子的相似度
+            final_sentences = [unique_sentences[0]]
+            for i in range(1, len(unique_sentences)):
+                current = re.sub(r'[^\u4e00-\u9fa5a-zA-Z]', '', unique_sentences[i].lower())
+                previous = re.sub(r'[^\u4e00-\u9fa5a-zA-Z]', '', unique_sentences[i-1].lower())
+                
+                # 如果当前句子与前一句子相似度过高，跳过
+                if len(current) > 10 and len(previous) > 10:
+                    similarity = len(set(current) & set(previous)) / len(set(current) | set(previous))
+                    if similarity < 0.7:  # 降低相似度阈值
+                        final_sentences.append(unique_sentences[i])
+                else:
+                    final_sentences.append(unique_sentences[i])
+            
+            unique_sentences = final_sentences
+        
+        # 重新组合文本
+        result = '。'.join(unique_sentences)
+        if result and not result.endswith('。'):
+            result += '。'
+            
+        # 如果结果为空，返回原始文本
+        if not result.strip():
+            result = original_text
+            
+        return result
 
     def _check_answer_with_ai(self, ai_result: Optional[Dict[str, str]], user_answer: str) -> bool:
         """使用AI结果判断答案正确性

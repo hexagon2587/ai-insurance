@@ -10,6 +10,7 @@ from typing import Dict, List, Set
 
 class UnifiedQuestionType(Enum):
     """统一的题目类型枚举"""
+    SINGLE_CHOICE = "single_choice"
     MULTIPLE_CHOICE = "multiple_choice"
     TRUE_FALSE = "true_false"
     FILL_BLANK = "fill_blank"
@@ -22,7 +23,8 @@ class QuestionTypeMapping:
     
     # 标准题目类型到中文名称的映射
     TYPE_NAMES: Dict[str, str] = {
-        "multiple_choice": "选择题",
+        "single_choice": "单选题",
+        "multiple_choice": "多选题",
         "true_false": "判断题", 
         "fill_blank": "填空题",
         "short_answer": "简答题",
@@ -30,21 +32,21 @@ class QuestionTypeMapping:
     }
     
     # 需要手动提交的题型
-    MANUAL_SUBMIT_TYPES: Set[str] = {"fill_blank", "short_answer", "essay"}
+    MANUAL_SUBMIT_TYPES: Set[str] = {"multiple_choice", "fill_blank", "short_answer", "essay"}
     
     # 自动提交的题型（选择类）
-    AUTO_SUBMIT_TYPES: Set[str] = {"multiple_choice", "true_false"}
+    AUTO_SUBMIT_TYPES: Set[str] = {"single_choice", "true_false"}
     
     # 旧系统兼容性映射
     LEGACY_MAPPING: Dict[str, str] = {
         # constants.py 中的旧定义
-        "choice": "multiple_choice",
+        "choice": "single_choice",
         "judge": "true_false",
         "text": "short_answer",
         "calculation": "short_answer",
         
         # config_constants.py 中的旧定义
-        "MULTIPLE_CHOICE": "multiple_choice",
+        "MULTIPLE_CHOICE": "single_choice",
         "TRUE_FALSE": "true_false",
         "FILL_BLANK": "fill_blank",
         "SHORT_ANSWER": "short_answer",
@@ -83,6 +85,7 @@ class QuestionTypeMapping:
 class QuestionTypeConstants:
     """向后兼容的题目类型常量（已废弃，请使用 UnifiedQuestionType）"""
     
+    SINGLE_CHOICE = "single_choice"
     MULTIPLE_CHOICE = "multiple_choice"
     TRUE_FALSE = "true_false"
     FILL_BLANK = "fill_blank"
@@ -90,7 +93,7 @@ class QuestionTypeConstants:
     ESSAY = "essay"
     
     # 旧的常量名（已废弃）
-    CHOICE = MULTIPLE_CHOICE
+    CHOICE = SINGLE_CHOICE
     JUDGE = TRUE_FALSE
     TEXT = SHORT_ANSWER
     CALCULATION = SHORT_ANSWER

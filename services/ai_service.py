@@ -99,7 +99,8 @@ class AIService:
             str: 评价提示词
         """
         question_type_map = {
-            "multiple_choice": "选择题",
+            "single_choice": "单选题",
+            "multiple_choice": "多选题",
             "true_false": "判断题",
             "short_answer": "简答题",
             "essay": "论述题"
@@ -135,7 +136,8 @@ class AIService:
             str: 生成答案和评价的提示词
         """
         question_type_map = {
-            "multiple_choice": "选择题",
+            "single_choice": "单选题",
+            "multiple_choice": "多选题",
             "true_false": "判断题",
             "short_answer": "简答题",
             "essay": "论述题"
@@ -145,7 +147,7 @@ class AIService:
         
         # 构建选项信息（如果是选择题）
         options_text = ""
-        if question.type.value == "multiple_choice" and question.options:
+        if question.type.value in ["single_choice", "multiple_choice"] and question.options:
             options_text = "\n选项：\n" + "\n".join([f"{chr(65+i)}. {option}" for i, option in enumerate(question.options)])
         
         prompt = f"""请作为一名专业的教师，对以下题目提供正确答案和针对性的学生答题评价。
@@ -395,7 +397,7 @@ class AIService:
 
         # 处理选项
         options = None
-        if question_type == QuestionType.MULTIPLE_CHOICE:
+        if question_type in [QuestionType.SINGLE_CHOICE, QuestionType.MULTIPLE_CHOICE]:
             if "options" not in data or not isinstance(data["options"], list):
                 # 提供默认选项而不是抛出异常
                 options = ["选项A", "选项B", "选项C", "选项D"]
@@ -426,6 +428,7 @@ class AIService:
         normalized_type = QuestionTypeMapping.normalize_type(type_str)
         
         type_mapping = {
+            "single_choice": QuestionType.SINGLE_CHOICE,
             "multiple_choice": QuestionType.MULTIPLE_CHOICE,
             "true_false": QuestionType.TRUE_FALSE,
             "fill_blank": QuestionType.FILL_BLANK,
@@ -433,7 +436,7 @@ class AIService:
             "essay": QuestionType.ESSAY
         }
 
-        return type_mapping.get(normalized_type, QuestionType.MULTIPLE_CHOICE)
+        return type_mapping.get(normalized_type, QuestionType.SINGLE_CHOICE)
 
     def _call_ai_api_simple(self, prompt: str) -> Optional[str]:
         """简化的AI API调用方法，用于评价功能
