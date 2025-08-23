@@ -63,6 +63,29 @@ class AIService:
             print(f"AI评价失败: {str(e)}")
             return None
 
+    def generate_answer_and_evaluation(self, question: Question, user_answer: str) -> Optional[Dict[str, str]]:
+        """实时生成正确答案和AI评价
+
+        Args:
+            question: 题目对象
+            user_answer: 用户答案
+
+        Returns:
+            Optional[Dict[str, str]]: 包含正确答案和AI评价的字典，失败返回None
+        """
+        try:
+            # 构建生成正确答案和评价的提示词
+            prompt = self._build_answer_evaluation_prompt(question, user_answer)
+            response = self._call_ai_api_simple(prompt)
+            
+            if response:
+                # 解析响应，提取正确答案和评价
+                return self._parse_answer_evaluation_response(response)
+            return None
+        except Exception as e:
+            print(f"生成答案和评价失败: {str(e)}")
+            return None
+
     def _build_evaluation_prompt(self, question: Question, user_answer: str, correct_answer: str) -> str:
         """构建AI评价提示词
 
@@ -99,6 +122,116 @@ class AIService:
 请用温和、鼓励的老师语气，以第二人称（你）的方式给出建设性的评价和建议，帮助你更好地理解和掌握知识点。评价内容控制在200字以内。"""
         
         return prompt
+
+    def _build_answer_evaluation_prompt(self, question: Question, user_answer: str) -> str:
+        """构建生成正确答案和AI评价的提示词
+
+        Args:
+            question: 题目对象
+            user_answer: 用户答案
+
+        Returns:
+            str: 生成答案和评价的提示词
+        """
+        question_type_map = {
+            "multiple_choice": "选择题",
+            "true_false": "判断题",
+            "short_answer": "简答题",
+            "essay": "论述题"
+        }
+        
+        question_type_name = question_type_map.get(question.type.value, "题目")
+        
+        # 构建选项信息（如果是选择题）
+        options_text = ""
+        if question.type.value == "multiple_choice" and question.options:
+            options_text = "\n选项：\n" + "\n".join([f"{chr(65+i)}. {option}" for i, option in enumerate(question.options)])
+        
+        prompt = f"""请作为一名专业的教师，对以下题目提供正确答案和针对性的学生答题评价。
+
+题目类型：{question_type_name}
+题目内容：{question.content}{options_text}
+学生答案：{user_answer}
+
+请按照以下JSON格式返回：
+{{
+    "correct_answer": "标准答案及解释",
+    "ai_evaluation": "针对学生答案的个性化评价"
+}}
+
+要求：
+1. 正确答案要求：
+   - 选择题：返回正确选项（如"正确答案: 选项A"）并提供基于知识库的标准解释
+   - 判断题：返回"正确"或"错误"并说明原因
+   - 简答题/论述题：提供完整的标准答案和知识点解释
+   - 基于题目本身的知识内容，提供权威、准确的答案解释
+   - 内容客观、规范，重点说明知识点和原理
+
+2. AI评价要求：
+   - 用第二人称（你）的语气，温和鼓励
+   - 专门针对学生的具体回答进行分析，不要重复正确答案的解释内容
+   - 如果答错：分析学生选择该答案的可能原因，指出理解误区，给出学习建议
+   - 如果答对：肯定学生的正确思路，提供进一步的学习方向
+   - 重点关注学生的学习过程和思维方式，而非知识点本身
+   - 控制在150字以内，避免冗长
+
+严格要求：正确答案重点解释知识点，AI评价重点分析学生表现，两者内容不得重复。"""
+        
+        return prompt
+
+    def _parse_answer_evaluation_response(self, response: str) -> Optional[Dict[str, str]]:
+        """解析AI生成的答案和评价响应
+
+        Args:
+            response: AI响应内容
+
+        Returns:
+            Optional[Dict[str, str]]: 解析后的答案和评价字典
+        """
+        try:
+            # 尝试提取JSON部分
+            json_start = response.find('{')
+            json_end = response.rfind('}') + 1
+            
+            if json_start != -1 and json_end > json_start:
+                json_str = response[json_start:json_end]
+                data = json.loads(json_str)
+                
+                if "correct_answer" in data and "ai_evaluation" in data:
+                    return {
+                        "correct_answer": data["correct_answer"],
+                        "ai_evaluation": data["ai_evaluation"]
+                    }
+            
+            # 如果JSON解析失败，尝试文本解析
+            lines = response.strip().split('\n')
+            correct_answer = ""
+            ai_evaluation = ""
+            
+            for line in lines:
+                if line.startswith("正确答案:") or line.startswith("correct_answer:"):
+                    correct_answer = line.split(":", 1)[1].strip()
+                elif line.startswith("AI评价:") or line.startswith("ai_evaluation:"):
+                    ai_evaluation = line.split(":", 1)[1].strip()
+            
+            if correct_answer and ai_evaluation:
+                return {
+                    "correct_answer": correct_answer,
+                    "ai_evaluation": ai_evaluation
+                }
+            
+            # 如果都解析失败，返回原始响应作为评价
+            return {
+                "correct_answer": "答案生成失败",
+                "ai_evaluation": response[:200] if response else "评价生成失败"
+            }
+            
+        except Exception as e:
+            print(f"解析答案和评价响应失败: {str(e)}")
+            return {
+                "correct_answer": "答案解析失败",
+                "ai_evaluation": "评价解析失败"
+            }
 
     def _call_ai_api(self, prompt: str, progress_callback=None) -> Optional[str]:
         """调用智谱AI API
@@ -234,7 +367,7 @@ class AIService:
         Raises:
             ValueError: 数据格式错误
         """
-        required_fields = ["type", "content", "correct_answer", "explanation"]
+        required_fields = ["type", "content"]
         for field in required_fields:
             if field not in data:
                 raise ValueError(f"题目数据缺少必需字段: {field}")
@@ -255,8 +388,8 @@ class AIService:
             id=question_id,
             type=question_type,
             content=data["content"],
-            correct_answer=data["correct_answer"],
-            explanation=data["explanation"],
+            correct_answer="",  # 正确答案将在答题后实时生成
+            explanation="",     # 解析将在答题后实时生成
             score=data.get("score", 10),
             options=options,
             scoring_criteria=data.get("scoring_criteria", {})  # 新增

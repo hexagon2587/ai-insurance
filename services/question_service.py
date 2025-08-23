@@ -70,7 +70,7 @@ class QuestionService:
             
             # 获取题目数量，用于计算预期字符数
             question_count = config.question_count if hasattr(config, 'question_count') else 2
-            expected_chars = question_count * 900  # 每道题预估900字符
+            expected_chars = question_count * 300  # 每道题预估300字符
             
             # 创建进度回调函数 - 基于字符数的动态进度
             received_chars = [0]  # 使用列表以便在闭包中修改
@@ -151,7 +151,7 @@ class QuestionService:
             
             # 获取题目数量，用于计算预期字符数
             question_count = getattr(config, 'question_count', 2)
-            expected_chars = question_count * 900  # 每道题预估900字符
+            expected_chars = question_count * 300  # 每道题预估300字符
             
             # 创建进度回调函数 - 基于字符数的动态进度
             received_chars = [0]  # 使用列表以便在闭包中修改
@@ -305,24 +305,40 @@ class QuestionService:
         if session.is_completed():
             session.status = SessionStatus.COMPLETED
 
-        # 生成AI评价（异步处理，不阻塞主流程）
+        # 实时生成正确答案和AI评价
+        correct_answer = ""
         ai_evaluation = None
         try:
             if self.ai_service:
-                ai_evaluation = self.ai_service.evaluate_answer(
-                    current_question, 
-                    user_answer, 
-                    current_question.correct_answer
-                )
+                # 使用新的实时生成方法
+                result = self.ai_service.generate_answer_and_evaluation(current_question, user_answer)
+                if result:
+                    correct_answer = result.get("correct_answer", "")
+                    ai_evaluation = result.get("ai_evaluation", None)
+                    
+                    # 更新题目的正确答案（用于后续的答案检查）
+                    current_question.correct_answer = correct_answer
+                    
+                    # 重新检查答案是否正确（基于实时生成的正确答案）
+                    if current_question.type.value not in ["short_answer", "essay"]:
+                        new_is_correct = self._check_answer(current_question, user_answer)
+                        new_score = current_question.score if new_is_correct else 0
+                        
+                        # 更新答案对象和返回值
+                        answer.is_correct = new_is_correct
+                        answer.score = new_score
+                        is_correct = new_is_correct
+                        score = new_score
         except Exception as e:
-            print(f"AI评价生成失败: {str(e)}")
-            ai_evaluation = None
+            print(f"实时生成答案和评价失败: {str(e)}")
+            correct_answer = "答案生成失败"
+            ai_evaluation = "评价生成失败"
 
         return {
             "is_correct": is_correct,
             "score": score,
-            "explanation": explanation,
-            "correct_answer": current_question.correct_answer,
+            "explanation": explanation,  # 使用原始解析，不与AI评价混合
+            "correct_answer": correct_answer,
             "ai_evaluation": ai_evaluation
         }
 

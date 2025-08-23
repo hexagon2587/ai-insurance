@@ -10,16 +10,26 @@
     <div class="container">
         <!-- 用户信息输入界面 -->
         <div id="user-info-section" class="section">
-            <h2>请输入您的信息</h2>
-            <div class="input-group">
-                <label for="student-name">姓名：</label>
-                <input type="text" id="student-name" placeholder="请输入您的姓名">
+            <div class="welcome-header">
+                <div class="welcome-icon">🎓</div>
+                <h1 class="welcome-title">欢迎使用在线AI知识点评测系统</h1>
+                <p class="welcome-subtitle">智能化学习评估，个性化知识点分析</p>
             </div>
-            <div class="input-group">
-                <label for="student-id">学号：</label>
-                <input type="text" id="student-id" placeholder="请输入您的学号">
+            
+
+            
+            <div class="user-input-area">
+                <h2>请输入您的信息</h2>
+                <div class="input-group">
+                    <label for="student-name">姓名：</label>
+                    <input type="text" id="student-name" placeholder="请输入您的姓名">
+                </div>
+                <div class="input-group">
+                    <label for="student-id">学号：</label>
+                    <input type="text" id="student-id" placeholder="请输入您的学号">
+                </div>
+                <button class="submit-btn" id="start-quiz-btn">开始答题</button>
             </div>
-            <button class="submit-btn" id="start-quiz-btn">开始答题</button>
         </div>
 
         <!-- 加载状态 -->
@@ -64,6 +74,15 @@
                 <div id="text-input-container" class="input-container hidden">
                     <textarea id="text-answer" placeholder="请输入您的答案..."></textarea>
                     <button class="submit-btn" id="submit-text-btn">提交答案</button>
+                </div>
+            </div>
+
+            <!-- AI批改进度条 -->
+            <div id="ai-grading-progress" class="ai-grading-progress hidden">
+                <div class="progress-circle">
+                    <div class="progress-circle-inner">
+                        <div class="progress-text">AI老师批改中...</div>
+                    </div>
                 </div>
             </div>
 
@@ -118,6 +137,11 @@
             <div id="wrong-questions" class="wrong-questions hidden">
                 <h3>错题回顾</h3>
                 <div id="wrong-questions-list"></div>
+            </div>
+            
+            <div class="challenge-again-section">
+                <p class="challenge-text">仍有余力？再次挑战！</p>
+                <button class="submit-btn challenge-btn" id="challenge-again-btn">再次挑战</button>
             </div>
         </div>
     </div>

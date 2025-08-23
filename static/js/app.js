@@ -37,6 +37,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const resultName = document.getElementById('result-name');
     const resultId = document.getElementById('result-id');
     const wrongQuestionsList = document.getElementById('wrong-questions-list');
+    const challengeAgainBtn = document.getElementById('challenge-again-btn');
 
     // 全局变量
     let currentSessionId = null;
@@ -45,12 +46,16 @@ document.addEventListener('DOMContentLoaded', function() {
     let studentId = '';
     let timerInterval = null;
     let questionStartTime = 0;
+    
+    // 答题状态保持
+    let questionStates = {}; // 记录每道题的状态
 
     // 初始化事件监听
     startQuizBtn.addEventListener('click', startQuiz);
     prevBtn.addEventListener('click', goToPreviousQuestion);
     nextBtn.addEventListener('click', goToNextQuestion);
     submitTextBtn.addEventListener('click', submitTextAnswer);
+    challengeAgainBtn.addEventListener('click', challengeAgain);
 
     // 开始答题
     function startQuiz() {
@@ -177,11 +182,14 @@ document.addEventListener('DOMContentLoaded', function() {
         questionScore.textContent = question.score;
         questionText.textContent = question.content;
 
-        // 隐藏所有选项容器
+        // 隐藏所有选项容器和结果
         multipleChoiceOptions.classList.add('hidden');
         trueFalseOptions.classList.add('hidden');
         textInputContainer.classList.add('hidden');
         answerResult.classList.add('hidden');
+        
+        // 隐藏AI批改进度条
+        hideAIGradingProgress();
 
         // 根据题型显示对应的选项容器
         switch(question.type) {
@@ -199,6 +207,9 @@ document.addEventListener('DOMContentLoaded', function() {
             default:
                 console.error('未知题型:', question.type);
         }
+        
+        // 恢复题目状态
+        restoreQuestionState(question);
 
         // 更新导航按钮状态
         updateNavigationButtons(question);
@@ -287,6 +298,9 @@ document.addEventListener('DOMContentLoaded', function() {
         // 设置当前选项为选中状态
         selectedOption.classList.add('selected');
 
+        // 禁用所有选项按钮，防止重复点击
+        disableAllOptions();
+
         // 自动提交答案（选择题和判断题）
         const answer = selectedOption.dataset.option;
         submitAnswer(answer);
@@ -299,12 +313,90 @@ document.addEventListener('DOMContentLoaded', function() {
             alert('请输入答案');
             return;
         }
+        
+        // 禁用文本输入和提交按钮
+        textAnswer.disabled = true;
+        submitTextBtn.disabled = true;
+        
         submitAnswer(answer);
+    }
+    
+    // 禁用所有选项按钮
+    function disableAllOptions() {
+        const allOptionButtons = document.querySelectorAll('.option-btn');
+        allOptionButtons.forEach(btn => {
+            btn.disabled = true;
+        });
+    }
+    
+    // 启用所有选项按钮
+    function enableAllOptions() {
+        const allOptionButtons = document.querySelectorAll('.option-btn');
+        allOptionButtons.forEach(btn => {
+            btn.disabled = false;
+        });
+    }
+    
+    // 启用文本输入
+    function enableTextInput() {
+        textAnswer.disabled = false;
+        submitTextBtn.disabled = false;
+    }
+    
+    // 保存题目状态
+    function saveQuestionState(question, answer, result) {
+        const questionId = question.current_index;
+        questionStates[questionId] = {
+            answer: answer,
+            result: result,
+            isAnswered: true,
+            showResult: true
+        };
+    }
+    
+    // 恢复题目状态
+    function restoreQuestionState(question) {
+        const questionId = question.current_index;
+        const savedState = questionStates[questionId];
+        
+        if (savedState && savedState.isAnswered) {
+            // 恢复答案选择状态
+            if (question.type === 'multiple_choice' || question.type === 'true_false') {
+                // 恢复选项选择
+                const optionButtons = document.querySelectorAll('.option-btn');
+                optionButtons.forEach(btn => {
+                    if (btn.dataset.option === savedState.answer) {
+                        btn.classList.add('selected');
+                    }
+                    btn.disabled = true; // 禁用选项
+                });
+            } else {
+                // 恢复文本答案
+                textAnswer.value = savedState.answer;
+                textAnswer.disabled = true;
+                submitTextBtn.disabled = true;
+            }
+            
+            // 显示答题结果
+            if (savedState.showResult && savedState.result) {
+                showAnswerResult(savedState.result);
+            }
+        } else {
+            // 启用选项或文本输入
+            if (question.type === 'multiple_choice' || question.type === 'true_false') {
+                enableAllOptions();
+            } else {
+                enableTextInput();
+            }
+        }
     }
 
     // 提交答案
     function submitAnswer(answer) {
         const timeSpent = Math.floor((Date.now() - questionStartTime) / 1000);
+        
+        // 显示AI批改进度条
+        showAIGradingProgress();
         
         // 立即显示答题结果区域和AI评价加载状态
         showAnswerResultLoading();
@@ -323,6 +415,9 @@ document.addEventListener('DOMContentLoaded', function() {
         .then(response => response.json())
         .then(data => {
             if (data.success) {
+                // 保存题目状态
+                saveQuestionState(currentQuestion, answer, data.result);
+                
                 showAnswerResult(data.result);
                 // 更新当前题目状态为已回答
                 currentQuestion.is_answered = true;
@@ -338,6 +433,18 @@ document.addEventListener('DOMContentLoaded', function() {
             alert('网络错误，请稍后重试');
             hideAnswerResultLoading();
         });
+    }
+    
+    // 显示AI批改进度条
+    function showAIGradingProgress() {
+        const progressElement = document.getElementById('ai-grading-progress');
+        progressElement.classList.remove('hidden');
+    }
+    
+    // 隐藏AI批改进度条
+    function hideAIGradingProgress() {
+        const progressElement = document.getElementById('ai-grading-progress');
+        progressElement.classList.add('hidden');
     }
     
     // 显示答题结果加载状态
@@ -361,7 +468,22 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // 显示答题结果
     function showAnswerResult(result) {
+        // 隐藏AI批改进度条
+        hideAIGradingProgress();
+        
         answerResult.classList.remove('hidden');
+
+        // 更新选项颜色
+        const selectedOption = document.querySelector('.option-btn.selected');
+        if (selectedOption) {
+            if (result.is_correct) {
+                selectedOption.classList.add('correct');
+                selectedOption.classList.remove('incorrect');
+            } else {
+                selectedOption.classList.add('incorrect');
+                selectedOption.classList.remove('correct');
+            }
+        }
 
         if (result.is_correct) {
             answerResult.classList.remove('incorrect');
@@ -409,24 +531,27 @@ document.addEventListener('DOMContentLoaded', function() {
     function updateNavigationButtons(question) {
         prevBtn.disabled = !question.can_go_previous;
 
+        // 清除所有事件监听器
+        nextBtn.removeEventListener('click', goToNextQuestion);
+        nextBtn.removeEventListener('click', showFinalResult);
+
         // 修复下一题按钮状态逻辑
         if (question.is_answered) {
             // 如果是最后一题且已答题，显示完成测试按钮
             if (question.current_index + 1 === question.total_questions) {
                 nextBtn.textContent = '完成测试';
                 nextBtn.disabled = false;
-                nextBtn.removeEventListener('click', goToNextQuestion);
                 nextBtn.addEventListener('click', showFinalResult);
             } else {
                 // 不是最后一题，启用下一题按钮
                 nextBtn.textContent = '下一题';
                 nextBtn.disabled = false;
-                nextBtn.removeEventListener('click', showFinalResult);
                 nextBtn.addEventListener('click', goToNextQuestion);
             }
         } else {
             // 题目未回答，禁用下一题按钮
             nextBtn.disabled = true;
+            nextBtn.textContent = '下一题';
         }
     }
 
@@ -538,5 +663,26 @@ document.addEventListener('DOMContentLoaded', function() {
         setTimeout(() => {
             messageDiv.remove();
         }, 3000);
+    }
+
+    // 再次挑战功能
+    function challengeAgain() {
+        // 重置全局变量（保留学生信息）
+        currentSessionId = null;
+        currentQuestion = null;
+        questionStates = {};
+        
+        // 清除定时器
+        if (timerInterval) {
+            clearInterval(timerInterval);
+            timerInterval = null;
+        }
+        
+        // 隐藏最终结果界面，显示加载界面
+        finalResultSection.classList.add('hidden');
+        loadingSection.classList.remove('hidden');
+        
+        // 重新生成题目
+        generateQuestions();
     }
 });
