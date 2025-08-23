@@ -138,6 +138,22 @@ class Session:
             int: 总得分
         """
         return sum(answer.score for answer in self.answers)
+    
+    def get_current_score(self) -> int:
+        """获取当前得分
+        
+        Returns:
+            int: 当前得分
+        """
+        return sum(answer.score for answer in self.answers)
+    
+    def get_correct_count(self) -> int:
+        """获取答对题目数量
+        
+        Returns:
+            int: 答对的题目数量
+        """
+        return sum(1 for answer in self.answers if answer.is_correct)
 
     def get_total_time(self) -> int:
         """计算总用时

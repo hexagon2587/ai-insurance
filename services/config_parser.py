@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from typing import Dict, List
 
 from config.config_constants import ConfigConstants
+from config.unified_question_types import QuestionTypeMapping
 from config.config_exceptions import (
     ConfigFileNotFoundError, ConfigFormatError, MissingRequiredParameterError,
     InvalidEnumValueError, ValueOutOfRangeError
@@ -341,41 +342,52 @@ class ConfigParser:
       "type": "{self._get_question_type_key(config.question_type)}",
       "content": "题目内容",
       "options": ["选项A", "选项B", "选项C", "选项D"],  # 仅选择题需要
+      "correct_answer": "标准答案",
+      "explanation": "详细解析",
       "score": 10
     }}
   ]
 }}
 
+答案格式要求：
+- 选择题：correct_answer必须是选项字母（如"A"、"B"、"C"、"D"）
+- 判断题：correct_answer必须是"正确"或"错误"
+- 填空题：correct_answer为标准答案文本
+- 简答题：correct_answer为关键要点，用逗号分隔
+- 论述题：correct_answer为完整的标准答案
+
 注意：
-- 选择题需要4个选项
-- 判断题只需要题目内容
-- 填空题和简答题只需要题目内容
+- 选择题需要4个选项，且correct_answer必须对应其中一个选项
+- 判断题只需要题目内容和正确答案
+- 填空题和简答题需要提供标准答案
 - 每题分值为10分
-- 正确答案和详细解析将在学生答题后实时生成
+- explanation字段提供详细的知识点解析
 
 特别注意：
-- 选择题必须包含"options"字段，且为包含4个选项的列表（如["选项A", "选项B", "选项C", "选项D"]）
-- 缺少options或格式错误将导致题目生成失败
+- 选择题必须包含"options"字段，且为包含4个选项的列表
+- correct_answer和explanation字段必须准确填写
+- 缺少必需字段将导致题目生成失败
+
+逻辑检查要求：
+- 选择题必须确保只有一个正确答案，其他三个选项必须是明确的错误答案
+- correct_answer必须与options中的某个选项对应（通过选项字母）
+- 避免生成"以下哪个不是..."类型的题目，除非确实存在明确的错误选项
+- 每个选项都应该是合理的干扰项，但只有一个是正确的
+- 题目表述要清晰明确，避免歧义
+- 确保知识点准确，不要出现概念错误
 
 """
 
         return prompt
 
     def _get_question_type_key(self, question_type: str) -> str:
-        """获取题目类型对应的英文键名
+        """获取题目类型对应的标准键名
 
         Args:
-            question_type: 英文题目类型枚举值
+            question_type: 题目类型（支持旧格式和新格式）
 
         Returns:
-            str: 英文键名
+            str: 标准化的题目类型键名
         """
-        # 新的英文枚举值到API键名的映射
-        type_mapping = {
-            'MULTIPLE_CHOICE': 'multiple_choice',
-            'TRUE_FALSE': 'true_false',
-            'FILL_BLANK': 'fill_blank',
-            'SHORT_ANSWER': 'short_answer',
-            'ESSAY': 'essay'
-        }
-        return type_mapping.get(question_type, 'multiple_choice')
+        # 使用统一的题目类型映射
+        return QuestionTypeMapping.normalize_type(question_type)

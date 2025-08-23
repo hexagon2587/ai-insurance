@@ -1,9 +1,11 @@
 """系统常量定义模块
 
 统一管理系统中使用的所有常量，避免硬编码
+注意：题目类型常量已迁移到 config.unified_question_types，本文件保留向后兼容性
 """
 
 from enum import Enum
+from config.unified_question_types import QuestionTypeMapping
 
 
 class UIConstants:
@@ -27,23 +29,31 @@ class UIConstants:
 
 
 class QuestionTypeConstants:
-    """题目类型相关常量"""
+    """题目类型相关常量（已废弃，请使用 config.unified_question_types）"""
     
+    # 旧的常量定义（保持向后兼容）
     CHOICE = "choice"
     JUDGE = "judge"
     TEXT = "text"
     CALCULATION = "calculation"
     
-    # 题目类型中文名称
-    TYPE_NAMES = {
-        CHOICE: "选择题",
-        JUDGE: "判断题",
-        TEXT: "简答题",
-        CALCULATION: "计算题"
-    }
+    # 标准化的题目类型常量
+    MULTIPLE_CHOICE = "multiple_choice"
+    TRUE_FALSE = "true_false"
+    FILL_BLANK = "fill_blank"
+    SHORT_ANSWER = "short_answer"
+    ESSAY = "essay"
     
-    # 需要手动提交的题型
-    MANUAL_SUBMIT_TYPES = {TEXT, CALCULATION}
+    # 题目类型中文名称（使用统一映射）
+    TYPE_NAMES = QuestionTypeMapping.TYPE_NAMES
+    
+    # 需要手动提交的题型（使用统一映射）
+    MANUAL_SUBMIT_TYPES = QuestionTypeMapping.MANUAL_SUBMIT_TYPES
+    
+    @classmethod
+    def normalize_type(cls, question_type: str) -> str:
+        """标准化题目类型（向后兼容方法）"""
+        return QuestionTypeMapping.normalize_type(question_type)
 
 
 class ConfigKeys:

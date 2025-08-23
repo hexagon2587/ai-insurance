@@ -272,6 +272,14 @@ class QuestionService:
         if not current_question:
             return None
 
+        # 实时生成正确答案和AI评价
+        ai_result = None
+        try:
+            if self.ai_service:
+                ai_result = self.ai_service.generate_answer_and_evaluation(current_question, user_answer)
+        except Exception as e:
+            print(f"实时生成AI评价失败: {str(e)}")
+
         # 判断答案是否正确（更新评分逻辑）
         if current_question.type.value in ["short_answer", "essay"]:
             # 复杂题型使用深度评分
@@ -284,7 +292,8 @@ class QuestionService:
             score = scoring_result['score']
             explanation = f"{current_question.explanation}\n\n评分详情：{scoring_result['breakdown']}"
         else:
-            # 简单题型使用原有逻辑
+            # 简单题型使用基于标准答案的判题逻辑
+            # 所有题目都基于标准答案进行判题，不再依赖AI评价
             is_correct = self._check_answer(current_question, user_answer)
             score = current_question.score if is_correct else 0
             explanation = current_question.explanation
@@ -305,40 +314,34 @@ class QuestionService:
         if session.is_completed():
             session.status = SessionStatus.COMPLETED
 
-        # 实时生成正确答案和AI评价
-        correct_answer = ""
-        ai_evaluation = None
-        try:
-            if self.ai_service:
-                # 使用新的实时生成方法
-                result = self.ai_service.generate_answer_and_evaluation(current_question, user_answer)
-                if result:
-                    correct_answer = result.get("correct_answer", "")
-                    ai_evaluation = result.get("ai_evaluation", None)
-                    
-                    # 更新题目的正确答案（用于后续的答案检查）
-                    current_question.correct_answer = correct_answer
-                    
-                    # 重新检查答案是否正确（基于实时生成的正确答案）
-                    if current_question.type.value not in ["short_answer", "essay"]:
-                        new_is_correct = self._check_answer(current_question, user_answer)
-                        new_score = current_question.score if new_is_correct else 0
-                        
-                        # 更新答案对象和返回值
-                        answer.is_correct = new_is_correct
-                        answer.score = new_score
-                        is_correct = new_is_correct
-                        score = new_score
-        except Exception as e:
-            print(f"实时生成答案和评价失败: {str(e)}")
-            correct_answer = "答案生成失败"
+        # 获取AI评价（如果之前已生成）
+        ai_evaluation = ai_result.get("ai_evaluation", None) if ai_result else None
+        if not ai_evaluation:
             ai_evaluation = "评价生成失败"
+
+        # 构建显示用的正确答案
+        # 处理AI返回的格式化答案，确保显示格式统一
+        correct_answer_text = current_question.correct_answer
+        
+        # 对于选择题，确保答案格式规范
+        if current_question.is_multiple_choice():
+            # 如果AI返回的答案已经包含"正确答案:"前缀，则去除重复
+            if correct_answer_text.startswith("正确答案:") or correct_answer_text.startswith("正确答案："):
+                correct_answer_text = correct_answer_text.split(":", 1)[1].strip() if ":" in correct_answer_text else correct_answer_text.split("：", 1)[1].strip()
+            
+            # 确保选择题答案格式为"选项X"的形式
+            if len(correct_answer_text) == 1 and correct_answer_text.isalpha():
+                correct_answer_text = f"选项{correct_answer_text.upper()}"
+        
+        display_correct_answer = f"正确答案：{correct_answer_text}"
+        if current_question.explanation:
+            display_correct_answer = f"{display_correct_answer}。{current_question.explanation}"
 
         return {
             "is_correct": is_correct,
             "score": score,
             "explanation": explanation,  # 使用原始解析，不与AI评价混合
-            "correct_answer": correct_answer,
+            "correct_answer": display_correct_answer,
             "ai_evaluation": ai_evaluation
         }
 
@@ -441,27 +444,37 @@ class QuestionService:
         correct_answer = question.correct_answer.strip().lower()
         user_answer = user_answer.strip().lower()
 
-        # 选择题特殊处理：支持多种答案格式
+        # 选择题特殊处理
         if question.is_multiple_choice():
-            # 用户答案是A、B、C、D格式
-            if user_answer in ['a', 'b', 'c', 'd']:
-                # 检查正确答案是否包含对应的选项标识
-                # 支持格式："A"、"选项A"、"选项A：内容"等
-                option_patterns = [
-                    user_answer,  # 直接匹配 "a"
-                    f"选项{user_answer}",  # 匹配 "选项a"
-                    f"option {user_answer}",  # 匹配 "option a"
-                ]
-                
-                # 检查是否匹配任一模式
-                for pattern in option_patterns:
-                    if pattern in correct_answer:
-                        return True
-                
-                # 如果都不匹配，检查是否正确答案以该选项开头
-                return correct_answer.startswith(user_answer) or correct_answer.startswith(f"选项{user_answer}")
+            # 标准化用户答案和正确答案
+            user_answer = user_answer.strip().upper()
+            correct_answer = correct_answer.strip().upper()
             
-            # 其他格式使用精确匹配
+            # 提取用户选择的选项字母
+            user_letter = None
+            if len(user_answer) == 1 and user_answer in 'ABCD':
+                user_letter = user_answer
+            elif user_answer.startswith('选项') and len(user_answer) >= 3:
+                user_letter = user_answer[2]
+            elif question.options and len(user_answer) > 1:
+                # 用户输入了完整选项内容，尝试匹配
+                for i, option in enumerate(question.options):
+                    if user_answer.lower() in option.lower() or option.lower() in user_answer.lower():
+                        user_letter = chr(65 + i)  # A, B, C, D
+                        break
+            
+            # 提取标准答案的选项字母
+            correct_letter = None
+            if len(correct_answer) == 1 and correct_answer in 'ABCD':
+                correct_letter = correct_answer
+            elif correct_answer.startswith('选项') and len(correct_answer) >= 3:
+                correct_letter = correct_answer[2]
+            
+            # 如果成功提取了选项字母，进行比较
+            if user_letter and correct_letter:
+                return user_letter == correct_letter
+            
+            # 兜底匹配：直接字符串比较
             return user_answer == correct_answer
         
         # 判断题精确匹配
@@ -498,3 +511,52 @@ class QuestionService:
 
         # 默认使用精确匹配
         return user_answer == correct_answer
+
+    def _check_answer_with_ai(self, ai_result: Optional[Dict[str, str]], user_answer: str) -> bool:
+        """使用AI结果判断答案正确性
+
+        Args:
+            ai_result: AI生成的答案和评价结果
+            user_answer: 用户答案
+
+        Returns:
+            bool: 是否正确
+        """
+        if not ai_result:
+            return False
+        
+        # 优先使用AI返回的is_correct字段（新的可靠方法）
+        if "is_correct" in ai_result:
+            is_correct_value = ai_result["is_correct"]
+            # 处理布尔值或字符串形式的is_correct
+            if isinstance(is_correct_value, bool):
+                return is_correct_value
+            elif isinstance(is_correct_value, str):
+                return is_correct_value.lower() in ['true', '1', 'yes', '正确']
+            
+        # 如果没有is_correct字段，回退到关键词分析（兼容旧版本）
+        ai_evaluation = ai_result.get("ai_evaluation", "").lower()
+        
+        # 通过AI评价中的关键词判断正确性（备用方法）
+        positive_keywords = ["正确", "对的", "答对", "正确答案", "很好", "准确", "恭喜"]
+        negative_keywords = ["错误", "不对", "答错", "错误答案", "不正确", "有误"]
+        
+        # 检查正面关键词
+        positive_count = sum(1 for keyword in positive_keywords if keyword in ai_evaluation)
+        negative_count = sum(1 for keyword in negative_keywords if keyword in ai_evaluation)
+        
+        # 如果正面关键词多于负面关键词，认为答案正确
+        if positive_count > negative_count:
+            return True
+        elif negative_count > positive_count:
+            return False
+        else:
+            # 如果关键词数量相等，通过更详细的分析
+            # 检查是否包含"你选择了正确答案"等明确表述
+            if "你选择了正确" in ai_evaluation or "选择正确" in ai_evaluation:
+                return True
+            if "你选择了错误" in ai_evaluation or "选择错误" in ai_evaluation:
+                return False
+            
+            # 默认返回False（保守策略）
+            return False

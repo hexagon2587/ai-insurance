@@ -8,6 +8,7 @@ import json
 import requests
 from typing import List, Optional, Dict, Any
 from models.question import Question, QuestionType
+from config.unified_question_types import QuestionTypeMapping
 
 
 class AIService:
@@ -156,26 +157,39 @@ class AIService:
 请按照以下JSON格式返回：
 {{
     "correct_answer": "标准答案及解释",
-    "ai_evaluation": "针对学生答案的个性化评价"
+    "ai_evaluation": "针对学生答案的个性化评价",
+    "is_correct": true/false
 }}
 
 要求：
 1. 正确答案要求：
-   - 选择题：返回正确选项（如"正确答案: 选项A"）并提供基于知识库的标准解释
+   - 选择题：直接返回正确选项字母（如"C"）并提供基于知识库的标准解释
    - 判断题：返回"正确"或"错误"并说明原因
    - 简答题/论述题：提供完整的标准答案和知识点解释
    - 基于题目本身的知识内容，提供权威、准确的答案解释
    - 内容客观、规范，重点说明知识点和原理
+   - 特别注意：对于Python基本数据类型等概念性题目，必须基于权威定义给出一致的答案
 
-2. AI评价要求：
+2. 判题结果要求：
+   - is_correct字段必须准确反映学生答案是否正确
+   - 选择题：严格比较学生选择的选项与正确选项
+   - 其他题型：根据答案的准确性和完整性判断
+   - 只能返回true（正确）或false（错误），不允许其他值
+
+3. AI评价要求：
    - 用第二人称（你）的语气，温和鼓励
    - 专门针对学生的具体回答进行分析，不要重复正确答案的解释内容
    - 如果答错：分析学生选择该答案的可能原因，指出理解误区，给出学习建议
    - 如果答对：肯定学生的正确思路，提供进一步的学习方向
    - 重点关注学生的学习过程和思维方式，而非知识点本身
    - 控制在150字以内，避免冗长
+   - 逻辑一致性要求：评价内容必须与判题结果（is_correct字段）完全一致，不得出现矛盾
 
-严格要求：正确答案重点解释知识点，AI评价重点分析学生表现，两者内容不得重复。"""
+严格要求：
+1. 正确答案重点解释知识点，AI评价重点分析学生表现，两者内容不得重复
+2. 判题结果必须客观准确，与评价内容保持逻辑一致
+3. 对于概念性题目（如Python数据类型），必须基于权威标准给出一致的答案和评价
+4. 绝对禁止在评价中出现与判题结果矛盾的表述"""
         
         return prompt
 
@@ -198,10 +212,14 @@ class AIService:
                 data = json.loads(json_str)
                 
                 if "correct_answer" in data and "ai_evaluation" in data:
-                    return {
+                    result = {
                         "correct_answer": data["correct_answer"],
                         "ai_evaluation": data["ai_evaluation"]
                     }
+                    # 添加is_correct字段（如果存在）
+                    if "is_correct" in data:
+                        result["is_correct"] = data["is_correct"]
+                    return result
             
             # 如果JSON解析失败，尝试文本解析
             lines = response.strip().split('\n')
@@ -388,8 +406,8 @@ class AIService:
             id=question_id,
             type=question_type,
             content=data["content"],
-            correct_answer="",  # 正确答案将在答题后实时生成
-            explanation="",     # 解析将在答题后实时生成
+            correct_answer=data.get("correct_answer", ""),  # 从AI生成的数据中获取正确答案
+            explanation=data.get("explanation", ""),     # 从AI生成的数据中获取解析
             score=data.get("score", 10),
             options=options,
             scoring_criteria=data.get("scoring_criteria", {})  # 新增
@@ -404,6 +422,9 @@ class AIService:
         Returns:
             QuestionType: 题目类型枚举
         """
+        # 使用统一的题目类型映射
+        normalized_type = QuestionTypeMapping.normalize_type(type_str)
+        
         type_mapping = {
             "multiple_choice": QuestionType.MULTIPLE_CHOICE,
             "true_false": QuestionType.TRUE_FALSE,
@@ -412,7 +433,7 @@ class AIService:
             "essay": QuestionType.ESSAY
         }
 
-        return type_mapping.get(type_str, QuestionType.MULTIPLE_CHOICE)
+        return type_mapping.get(normalized_type, QuestionType.MULTIPLE_CHOICE)
 
     def _call_ai_api_simple(self, prompt: str) -> Optional[str]:
         """简化的AI API调用方法，用于评价功能

@@ -234,6 +234,14 @@ body {
     color: var(--background-color);
 }
 
+.option-btn.selected.pending:disabled {
+    background-color: var(--primary-color);
+    color: var(--background-color);
+    border-color: var(--primary-color);
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(121, 82, 191, 0.3);
+}
+
 /* 文本输入样式 */
 .input-container {
     display: flex;

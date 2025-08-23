@@ -295,8 +295,8 @@ document.addEventListener('DOMContentLoaded', function() {
             btn.classList.remove('selected');
         });
 
-        // 设置当前选项为选中状态
-        selectedOption.classList.add('selected');
+        // 设置当前选项为选中状态并显示pending（黄色）状态
+        selectedOption.classList.add('selected', 'pending');
 
         // 禁用所有选项按钮，防止重复点击
         disableAllOptions();
@@ -476,6 +476,9 @@ document.addEventListener('DOMContentLoaded', function() {
         // 更新选项颜色
         const selectedOption = document.querySelector('.option-btn.selected');
         if (selectedOption) {
+            // 移除pending状态
+            selectedOption.classList.remove('pending');
+            
             if (result.is_correct) {
                 selectedOption.classList.add('correct');
                 selectedOption.classList.remove('incorrect');
