@@ -1,0 +1,484 @@
+# -*- coding: utf-8 -*-
+"""
+题目服务模块
+负责题目生成和会话管理
+"""
+
+import uuid
+import re
+from typing import Optional, Dict
+from datetime import datetime
+
+from models.question import Question, Answer
+from models.session import Session, SessionStatus
+from services.config_parser import ConfigParser, QuizConfig
+from services.ai_service import AIService
+from services.scoring_service import ScoringService
+
+
+class QuestionService:
+    """题目服务类"""
+
+    def __init__(self, ai_service: AIService):
+        """初始化题目服务
+
+        Args:
+            ai_service: AI服务实例
+        """
+        self.ai_service = ai_service
+        self.sessions: Dict[str, Session] = {}
+        self.scoring_service = ScoringService()  # 新增评分服务
+        self.generation_progress: Dict[str, Dict] = {}  # 题目生成进度跟踪
+
+    def create_session_from_config(self, config_file_path: str) -> Optional[str]:
+        """根据配置文件创建答题会话
+
+        Args:
+            config_file_path: 配置文件路径
+
+        Returns:
+            Optional[str]: 会话ID，失败返回None
+        """
+        session_id = str(uuid.uuid4())
+        
+        try:
+            # 初始化进度跟踪
+            self.generation_progress[session_id] = {
+                'status': 'starting',
+                'progress': 0,
+                'message': '正在准备中...',
+                'total_steps': 4,
+                'current_step': 0
+            }
+            
+            # 步骤1: 正在准备中
+            self._update_progress(session_id, 1, '正在准备中...')
+            config_parser = ConfigParser(config_file_path)
+            config = config_parser.parse_config_file()
+
+            if not config:
+                self._update_progress(session_id, 0, '配置文件解析失败', 'error')
+                return None
+
+            prompt = config_parser.generate_ai_prompt(config)
+            if not prompt:
+                self._update_progress(session_id, 0, '提示词生成失败', 'error')
+                return None
+
+            # 步骤2: 正在向AI发送请求
+            self._update_progress(session_id, 2, '正在向AI发送请求...')
+            
+            # 获取题目数量，用于计算预期字符数
+            question_count = config.question_count if hasattr(config, 'question_count') else 2
+            expected_chars = question_count * 900  # 每道题预估900字符
+            
+            # 创建进度回调函数 - 基于字符数的动态进度
+            received_chars = [0]  # 使用列表以便在闭包中修改
+            def ai_progress_callback(message, char_count=0):
+                if char_count > 0:
+                    received_chars[0] = char_count
+                    # 计算第3步的进度百分比 (0-100)
+                    char_progress = min(100, (received_chars[0] / expected_chars) * 100)
+                    progress_message = f'正在生成题目... ({char_progress:.1f}%)'
+                    self._update_progress(session_id, 3, progress_message)
+                else:
+                    self._update_progress(session_id, 3, message)
+            
+            # 步骤3: 正在生成题目 (动态进度)
+            self._update_progress(session_id, 3, '准备生成题目...')
+            questions = self.ai_service.generate_questions(prompt, ai_progress_callback)
+
+            if not questions:
+                self._update_progress(session_id, 0, 'AI题目生成失败', 'error')
+                return None
+
+            # 步骤4: 题目生成完成
+            self._update_progress(session_id, 4, '题目生成完成！')
+            session = Session(
+                session_id=session_id,
+                questions=questions,
+                start_time=datetime.now()
+            )
+
+            self.sessions[session_id] = session
+            
+            # 完成
+            self._update_progress(session_id, 4, '题目生成完成！', 'completed')
+            return session_id
+
+        except Exception as e:
+            print(f"创建会话失败: {str(e)}")
+            self._update_progress(session_id, 0, f'生成失败: {str(e)}', 'error')
+            return None
+            
+    def create_session_from_config_with_id(self, config_file_path: str, session_id: str) -> Optional[str]:
+        """使用指定ID根据配置文件创建答题会话
+
+        Args:
+            config_file_path: 配置文件路径
+            session_id: 预设的会话ID
+
+        Returns:
+            Optional[str]: 会话ID，失败返回None
+        """
+        try:
+            # 初始化进度跟踪（如果不存在）
+            if session_id not in self.generation_progress:
+                self.generation_progress[session_id] = {
+                    'status': 'starting',
+                    'progress': 0,
+                    'message': '正在准备中...',
+                    'total_steps': 4,
+                    'current_step': 1
+                }
+            
+            # 步骤1: 正在准备中
+            self._update_progress(session_id, 1, '正在准备中...')
+            config_parser = ConfigParser(config_file_path)
+            config = config_parser.parse_config_file()
+
+            if not config:
+                self._update_progress(session_id, 0, '配置文件解析失败', 'error')
+                return None
+
+            prompt = config_parser.generate_ai_prompt(config)
+            if not prompt:
+                self._update_progress(session_id, 0, '提示词生成失败', 'error')
+                return None
+
+            # 步骤2: 正在向AI发送请求
+            self._update_progress(session_id, 2, '正在向AI发送请求...')
+            
+            # 获取题目数量，用于计算预期字符数
+            question_count = getattr(config, 'question_count', 2)
+            expected_chars = question_count * 900  # 每道题预估900字符
+            
+            # 创建进度回调函数 - 基于字符数的动态进度
+            received_chars = [0]  # 使用列表以便在闭包中修改
+            def ai_progress_callback(message, char_count=0):
+                if char_count > 0:
+                    received_chars[0] = char_count
+                    # 计算第3步的进度百分比 (0-100)
+                    char_progress = min(100, (received_chars[0] / expected_chars) * 100)
+                    progress_message = f'正在生成题目... ({char_progress:.1f}%)'
+                    self._update_progress(session_id, 3, progress_message)
+                else:
+                    self._update_progress(session_id, 3, message)
+            
+            # 步骤3: 正在生成题目 (动态进度)
+            self._update_progress(session_id, 3, '正在生成题目...')
+            questions = self.ai_service.generate_questions(prompt, ai_progress_callback)
+
+            if not questions:
+                self._update_progress(session_id, 0, 'AI题目生成失败', 'error')
+                return None
+
+            # 步骤4: 题目生成完成
+            self._update_progress(session_id, 4, '题目生成完成！')
+            session = Session(
+                session_id=session_id,
+                questions=questions,
+                start_time=datetime.now()
+            )
+
+            self.sessions[session_id] = session
+            
+            # 完成
+            self._update_progress(session_id, 4, '题目生成完成！', 'completed')
+            return session_id
+
+        except Exception as e:
+            print(f"创建会话失败: {str(e)}")
+            self._update_progress(session_id, 0, f'生成失败: {str(e)}', 'error')
+            return None
+
+    def _update_progress(self, session_id: str, step: int, message: str, status: str = 'in_progress'):
+        """更新生成进度
+        
+        Args:
+            session_id: 会话ID
+            step: 当前步骤
+            message: 进度消息
+            status: 状态 ('in_progress', 'completed', 'error')
+        """
+        if session_id in self.generation_progress:
+            progress_data = self.generation_progress[session_id]
+            progress_data['current_step'] = step
+            progress_data['message'] = message
+            progress_data['status'] = status
+            progress_data['progress'] = int((step / progress_data['total_steps']) * 100)
+            
+    def get_generation_progress(self, session_id: str) -> Optional[Dict]:
+        """获取题目生成进度
+        
+        Args:
+            session_id: 会话ID
+            
+        Returns:
+            Optional[Dict]: 进度信息，不存在返回None
+        """
+        return self.generation_progress.get(session_id)
+        
+    def clear_generation_progress(self, session_id: str):
+        """清理生成进度记录
+        
+        Args:
+            session_id: 会话ID
+        """
+        if session_id in self.generation_progress:
+            del self.generation_progress[session_id]
+
+    def get_session(self, session_id: str) -> Optional[Session]:
+        """获取会话
+
+        Args:
+            session_id: 会话ID
+
+        Returns:
+            Optional[Session]: 会话对象，不存在返回None
+        """
+        return self.sessions.get(session_id)
+
+    def get_current_question(self, session_id: str) -> Optional[Question]:
+        """获取当前题目
+
+        Args:
+            session_id: 会话ID
+
+        Returns:
+            Optional[Question]: 当前题目，不存在返回None
+        """
+        session = self.get_session(session_id)
+        if session:
+            return session.get_current_question()
+        return None
+
+    def submit_answer(self, session_id: str, user_answer: str, time_spent: int = 0) -> Optional[Dict]:
+        """提交答案
+
+        Args:
+            session_id: 会话ID
+            user_answer: 用户答案
+            time_spent: 答题用时（秒）
+
+        Returns:
+            Optional[Dict]: 答题结果，包含是否正确、得分、解析等信息
+        """
+        session = self.get_session(session_id)
+        if not session:
+            return None
+
+        current_question = session.get_current_question()
+        if not current_question:
+            return None
+
+        # 判断答案是否正确（更新评分逻辑）
+        if current_question.type.value in ["short_answer", "essay"]:
+            # 复杂题型使用深度评分
+            scoring_result = self.scoring_service.score_complex_answer(
+                user_answer,
+                current_question.correct_answer,
+                getattr(current_question, 'scoring_criteria', {})
+            )
+            is_correct = scoring_result['score'] >= 6  # 6分以上算正确
+            score = scoring_result['score']
+            explanation = f"{current_question.explanation}\n\n评分详情：{scoring_result['breakdown']}"
+        else:
+            # 简单题型使用原有逻辑
+            is_correct = self._check_answer(current_question, user_answer)
+            score = current_question.score if is_correct else 0
+            explanation = current_question.explanation
+
+        # 创建答案对象
+        answer = Answer(
+            question_id=current_question.id,
+            user_answer=user_answer,
+            is_correct=is_correct,
+            score=score,
+            time_spent=time_spent
+        )
+
+        # 提交答案
+        session.submit_answer(answer)
+
+        # 检查是否完成所有题目
+        if session.is_completed():
+            session.status = SessionStatus.COMPLETED
+
+        # 生成AI评价（异步处理，不阻塞主流程）
+        ai_evaluation = None
+        try:
+            if self.ai_service:
+                ai_evaluation = self.ai_service.evaluate_answer(
+                    current_question, 
+                    user_answer, 
+                    current_question.correct_answer
+                )
+        except Exception as e:
+            print(f"AI评价生成失败: {str(e)}")
+            ai_evaluation = None
+
+        return {
+            "is_correct": is_correct,
+            "score": score,
+            "explanation": explanation,
+            "correct_answer": current_question.correct_answer,
+            "ai_evaluation": ai_evaluation
+        }
+
+    def navigate_to_question(self, session_id: str, index: int) -> bool:
+        """导航到指定题目
+
+        Args:
+            session_id: 会话ID
+            index: 题目索引
+
+        Returns:
+            bool: 是否导航成功
+        """
+        session = self.get_session(session_id)
+        if not session:
+            return False
+
+        if session.can_navigate_to(index):
+            session.current_index = index
+            return True
+
+        return False
+
+    def go_next_question(self, session_id: str) -> bool:
+        """进入下一题
+
+        Args:
+            session_id: 会话ID
+
+        Returns:
+            bool: 是否成功进入下一题
+        """
+        session = self.get_session(session_id)
+        if not session:
+            return False
+
+        if session.can_go_next():
+            session.current_index += 1
+            return True
+
+        return False
+
+    def go_previous_question(self, session_id: str) -> bool:
+        """返回上一题
+
+        Args:
+            session_id: 会话ID
+
+        Returns:
+            bool: 是否成功返回上一题
+        """
+        session = self.get_session(session_id)
+        if not session:
+            return False
+
+        if session.can_go_previous():
+            session.current_index -= 1
+            return True
+
+        return False
+
+    def get_session_result(self, session_id: str) -> Optional[Dict]:
+        """获取会话结果
+
+        Args:
+            session_id: 会话ID
+
+        Returns:
+            Optional[Dict]: 会话结果，包含总分、总时间、错题等信息
+        """
+        session = self.get_session(session_id)
+        if not session:
+            return None
+
+        return {
+            "total_score": session.get_total_score(),
+            "total_time": session.get_total_time(),
+            "wrong_questions": [{
+                "index": i,
+                "content": session.questions[i].content,
+                "correct_answer": session.questions[i].correct_answer,
+                "explanation": session.questions[i].explanation,
+                "score": session.questions[i].score,
+                "user_answer": next((a.user_answer for a in session.answers if a.question_id == session.questions[i].id), "")
+            } for i, q in enumerate(session.questions) if not any(a.is_correct and a.question_id == q.id for a in session.answers)],
+            "question_count": len(session.questions),
+            "answered_count": len(session.answers)
+        }
+
+    def _check_answer(self, question: Question, user_answer: str) -> bool:
+        """检查答案是否正确
+
+        Args:
+            question: 题目对象
+            user_answer: 用户答案
+
+        Returns:
+            bool: 是否正确
+        """
+        correct_answer = question.correct_answer.strip().lower()
+        user_answer = user_answer.strip().lower()
+
+        # 选择题特殊处理：支持多种答案格式
+        if question.is_multiple_choice():
+            # 用户答案是A、B、C、D格式
+            if user_answer in ['a', 'b', 'c', 'd']:
+                # 检查正确答案是否包含对应的选项标识
+                # 支持格式："A"、"选项A"、"选项A：内容"等
+                option_patterns = [
+                    user_answer,  # 直接匹配 "a"
+                    f"选项{user_answer}",  # 匹配 "选项a"
+                    f"option {user_answer}",  # 匹配 "option a"
+                ]
+                
+                # 检查是否匹配任一模式
+                for pattern in option_patterns:
+                    if pattern in correct_answer:
+                        return True
+                
+                # 如果都不匹配，检查是否正确答案以该选项开头
+                return correct_answer.startswith(user_answer) or correct_answer.startswith(f"选项{user_answer}")
+            
+            # 其他格式使用精确匹配
+            return user_answer == correct_answer
+        
+        # 判断题精确匹配
+        if question.is_true_false():
+            return user_answer == correct_answer
+
+        # 填空题：允许部分匹配，忽略大小写和空格
+        if question.type.value == "fill_blank":
+            # 移除所有空格和标点符号进行比较
+            normalized_user = re.sub(r'[^\w]', '', user_answer)
+            normalized_correct = re.sub(r'[^\w]', '', correct_answer)
+            return normalized_user == normalized_correct
+
+        # 简答题和论述题：使用关键词匹配
+        if question.type.value in ["short_answer", "essay"]:
+            # 分割正确答案中的关键词
+            keywords = [kw.strip().lower() for kw in correct_answer.split(',') if kw.strip()]
+
+            # 如果没有提供关键词，使用整个答案作为关键词
+            if not keywords:
+                keywords = [correct_answer]
+
+            # 检查用户答案中是否包含所有关键词
+            contains_all_keywords = all(
+                keyword in user_answer for keyword in keywords
+            )
+
+            # 对于论述题，要求至少包含60%的关键词
+            if question.type.value == "essay" and not contains_all_keywords:
+                contained_keywords = sum(1 for keyword in keywords if keyword in user_answer)
+                return contained_keywords / len(keywords) >= 0.6
+
+            return contains_all_keywords
+
+        # 默认使用精确匹配
+        return user_answer == correct_answer

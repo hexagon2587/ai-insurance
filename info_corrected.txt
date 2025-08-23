@@ -1,0 +1,7 @@
+GRADE=UNIVERSITY_FRESHMAN
+SUBJECT=COMPUTER_SCIENCE
+TOPIC=python导论与简介
+QUESTION_COUNT=5
+QUESTION_TYPE=MULTIPLE_CHOICE
+DIFFICULTY=MEDIUM
+KNOWLEDGE_BASE=基础概念,本部分涵盖python导论与简介的核心概念和基础知识点，适用于大一学生的学习需求。核心定义包括基本概念的准确定义和理解，以及概念之间的逻辑关系和层次结构。
