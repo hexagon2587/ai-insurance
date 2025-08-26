@@ -582,7 +582,20 @@ class QuestionService:
         Returns:
             bool: 是否正确
         """
-        correct_answer = question.correct_answer.strip().lower()
+        # 处理多选题答案格式，如果AI返回的是列表形式
+        correct_answer = question.correct_answer
+        if isinstance(correct_answer, list):
+            # 将列表形式的答案转换为字符串，如['A', 'C', 'D']转换为'ACD'
+            correct_answer = ''.join(str(item).strip().upper() for item in correct_answer if item)
+        elif not isinstance(correct_answer, str):
+            # 如果既不是列表也不是字符串，转换为字符串
+            correct_answer = str(correct_answer)
+        
+        # 确保user_answer是字符串类型
+        if not isinstance(user_answer, str):
+            user_answer = str(user_answer)
+        
+        correct_answer = correct_answer.strip().lower()
         user_answer = user_answer.strip().lower()
 
         # 选择题特殊处理
@@ -610,10 +623,19 @@ class QuestionService:
                 correct_letter = correct_answer
             elif correct_answer.startswith('选项') and len(correct_answer) >= 3:
                 correct_letter = correct_answer[2]
+            elif len(correct_answer) > 1:
+                # 处理多选题答案，如'ACD'形式
+                correct_letter = correct_answer
             
             # 如果成功提取了选项字母，进行比较
             if user_letter and correct_letter:
-                return user_letter == correct_letter
+                # 对于多选题，需要检查是否包含所有正确选项
+                if question.is_multi_choice():
+                    # 多选题：用户答案和正确答案应该包含相同的选项
+                    return set(user_letter) == set(correct_letter)
+                else:
+                    # 单选题：直接比较
+                    return user_letter == correct_letter
             
             # 兜底匹配：直接字符串比较
             return user_answer == correct_answer
