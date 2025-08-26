@@ -98,11 +98,14 @@ document.addEventListener('DOMContentLoaded', function() {
                         const progress = data.progress;
                         
                         // 更新进度条
-                        progressFill.style.width = progress.progress + '%';
+                        if (progress.progress !== undefined) {
+                            progressFill.style.width = progress.progress + '%';
+                        }
                         
-                        // 显示详细进度信息：步骤数 + 消息
-                        const stepInfo = `步骤 ${progress.current_step}/${progress.total_steps}: ${progress.message}`;
-                        loadingText.textContent = stepInfo;
+                        // 显示详细进度信息
+                        if (progress.message) {
+                            loadingText.textContent = progress.message;
+                        }
                         
                         // 检查状态
                         if (progress.status === 'completed') {
@@ -716,21 +719,52 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // 题目导航
     function navigateQuestion(direction) {
-        fetch(`/api/navigate/${currentSessionId}/${direction}`, {
-            method: 'POST'
-        })
-        .then(response => response.json())
-        .then(data => {
-            if (data.success) {
-                loadQuestion(currentSessionId);
-            } else {
-                alert('切换题目失败: ' + data.message);
-            }
-        })
-        .catch(error => {
-            console.error('切换题目错误:', error);
-            alert('网络错误，请稍后重试');
-        });
+        // 只有在真正需要加载题目时才显示全屏加载进度条
+        // 检查目标题目是否已经生成
+        const targetIndex = direction === 'next' ? currentQuestion.current_index + 1 : currentQuestion.current_index - 1;
+        
+        // 如果目标题目索引小于已生成题目数，则不需要显示加载进度条
+        if (targetIndex < currentQuestion.total_questions) {
+            // 不显示加载进度条，直接导航
+            fetch(`/api/navigate/${currentSessionId}/${direction}`, {
+                method: 'POST'
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    loadQuestion(currentSessionId);
+                } else {
+                    alert('切换题目失败: ' + data.message);
+                }
+            })
+            .catch(error => {
+                console.error('切换题目错误:', error);
+                alert('网络错误，请稍后重试');
+            });
+        } else {
+            // 显示全屏加载进度条
+            showFullScreenLoading();
+            
+            fetch(`/api/navigate/${currentSessionId}/${direction}`, {
+                method: 'POST'
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    loadQuestion(currentSessionId);
+                } else {
+                    // 隐藏全屏加载进度条
+                    hideFullScreenLoading();
+                    alert('切换题目失败: ' + data.message);
+                }
+            })
+            .catch(error => {
+                // 隐藏全屏加载进度条
+                hideFullScreenLoading();
+                console.error('切换题目错误:', error);
+                alert('网络错误，请稍后重试');
+            });
+        }
     }
 
     // 显示最终结果
@@ -1219,6 +1253,22 @@ document.addEventListener('DOMContentLoaded', function() {
         } catch (error) {
             console.error('下载图片失败:', error);
             showMessage('导出失败，请稍后重试', 'error');
+        }
+    }
+    
+    // 显示全屏加载进度条
+    function showFullScreenLoading() {
+        const loadingOverlay = document.getElementById('full-screen-loading');
+        if (loadingOverlay) {
+            loadingOverlay.classList.remove('hidden');
+        }
+    }
+
+    // 隐藏全屏加载进度条
+    function hideFullScreenLoading() {
+        const loadingOverlay = document.getElementById('full-screen-loading');
+        if (loadingOverlay) {
+            loadingOverlay.classList.add('hidden');
         }
     }
 });

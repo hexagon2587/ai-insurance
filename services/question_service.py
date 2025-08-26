@@ -6,6 +6,8 @@
 
 import uuid
 import re
+import time
+import threading
 from typing import Optional, Dict
 from datetime import datetime
 
@@ -14,6 +16,7 @@ from models.session import Session, SessionStatus
 from services.config_parser import ConfigParser, QuizConfig
 from services.ai_service import AIService
 from services.scoring_service import ScoringService
+from services.smart_loading_scheduler import SmartLoadingScheduler
 
 
 class QuestionService:
@@ -29,6 +32,7 @@ class QuestionService:
         self.sessions: Dict[str, Session] = {}
         self.scoring_service = ScoringService()  # 新增评分服务
         self.generation_progress: Dict[str, Dict] = {}  # 题目生成进度跟踪
+        self.smart_scheduler = SmartLoadingScheduler(ai_service)  # 新增智能调度器
 
     def create_session_from_config(self, config_file_path: str) -> Optional[str]:
         """根据配置文件创建答题会话
@@ -42,6 +46,55 @@ class QuestionService:
         session_id = str(uuid.uuid4())
         
         try:
+            # 使用智能调度器启动异步生成
+            if self.smart_scheduler.start_generation(session_id, config_file_path):
+                # 等待第一批题目生成完成（最多等待30秒）
+                max_wait_time = 30
+                wait_interval = 0.5
+                elapsed_time = 0
+                
+                while elapsed_time < max_wait_time:
+                    if self.smart_scheduler.is_first_batch_ready(session_id):
+                        break
+                    time.sleep(wait_interval)
+                    elapsed_time += wait_interval
+                
+                # 获取第一批生成的题目
+                questions = self.smart_scheduler.get_questions(session_id)
+                total_questions = self.smart_scheduler.get_total_questions(session_id)
+                
+                if questions and len(questions) > 0:
+                    # 创建会话
+                    session = Session(
+                        session_id=session_id,
+                        questions=questions,
+                        start_time=datetime.now(),
+                        total_questions=total_questions  # 设置总题目数
+                    )
+                    
+                    self.sessions[session_id] = session
+                    
+                    # 初始化进度跟踪
+                    if session_id not in self.generation_progress:
+                        self.generation_progress[session_id] = {
+                            'status': 'completed',
+                            'progress': 100,
+                            'message': '题目生成完成！',
+                            'total_steps': 4,
+                            'current_step': 4
+                        }
+                    
+                    # 在后台继续生成剩余题目
+                    continue_thread = threading.Thread(
+                        target=self._continue_generation,
+                        args=(session_id, config_file_path),
+                        daemon=True
+                    )
+                    continue_thread.start()
+                    
+                    return session_id
+            
+            # 如果智能调度器启动失败，回退到原来的逻辑
             # 初始化进度跟踪
             self.generation_progress[session_id] = {
                 'status': 'starting',
@@ -69,23 +122,25 @@ class QuestionService:
             self._update_progress(session_id, 2, '正在向AI发送请求...')
             
             # 获取题目数量，用于计算预期字符数
-            question_count = config.question_count if hasattr(config, 'question_count') else 2
-            expected_chars = question_count * 300  # 每道题预估300字符
+            question_count = getattr(config, 'question_count', 2)
+            # 修改为预生成题目数（最多3道）
+            expected_questions = min(3, question_count)
+            expected_chars = expected_questions * 300  # 每道题预估300字符
             
-            # 创建进度回调函数 - 基于字符数的动态进度
+            # 创建进度回调函数 - 基于预生成题目数的动态进度
             received_chars = [0]  # 使用列表以便在闭包中修改
             def ai_progress_callback(message, char_count=0):
                 if char_count > 0:
                     received_chars[0] = char_count
-                    # 计算第3步的进度百分比 (0-100)
-                    char_progress = min(100, (received_chars[0] / expected_chars) * 100)
+                    # 计算第3步的进度百分比 (0-100)，基于预生成题目数
+                    char_progress = min(100, (received_chars[0] / (expected_chars or 1)) * 100)
                     progress_message = f'正在生成题目... ({char_progress:.1f}%)'
                     self._update_progress(session_id, 3, progress_message)
                 else:
                     self._update_progress(session_id, 3, message)
             
             # 步骤3: 正在生成题目 (动态进度)
-            self._update_progress(session_id, 3, '准备生成题目...')
+            self._update_progress(session_id, 3, '正在生成题目...')
             questions = self.ai_service.generate_questions(prompt, ai_progress_callback)
 
             if not questions:
@@ -122,75 +177,106 @@ class QuestionService:
             Optional[str]: 会话ID，失败返回None
         """
         try:
-            # 初始化进度跟踪（如果不存在）
-            if session_id not in self.generation_progress:
-                self.generation_progress[session_id] = {
-                    'status': 'starting',
-                    'progress': 0,
-                    'message': '正在准备中...',
-                    'total_steps': 4,
-                    'current_step': 1
-                }
+            # 使用智能调度器启动异步生成
+            if self.smart_scheduler.start_generation(session_id, config_file_path):
+                # 等待第一批题目生成完成（最多等待30秒）
+                max_wait_time = 30
+                wait_interval = 0.5
+                elapsed_time = 0
+                
+                while elapsed_time < max_wait_time:
+                    if self.smart_scheduler.is_first_batch_ready(session_id):
+                        break
+                    time.sleep(wait_interval)
+                    elapsed_time += wait_interval
+                
+                # 获取第一批生成的题目
+                questions = self.smart_scheduler.get_questions(session_id)
+                total_questions = self.smart_scheduler.get_total_questions(session_id)
+                
+                if questions and len(questions) > 0:
+                    # 创建会话
+                    session = Session(
+                        session_id=session_id,
+                        questions=questions,
+                        start_time=datetime.now(),
+                        total_questions=total_questions  # 设置总题目数
+                    )
+                    
+                    self.sessions[session_id] = session
+                    
+                    # 初始化进度跟踪
+                    if session_id not in self.generation_progress:
+                        self.generation_progress[session_id] = {
+                            'status': 'completed',
+                            'progress': 100,
+                            'message': '题目生成完成！',
+                            'total_steps': 4,
+                            'current_step': 4
+                        }
+                    
+                    # 在后台继续生成剩余题目
+                    continue_thread = threading.Thread(
+                        target=self._continue_generation,
+                        args=(session_id, config_file_path),
+                        daemon=True
+                    )
+                    continue_thread.start()
+                    
+                    return session_id
             
-            # 步骤1: 正在准备中
-            self._update_progress(session_id, 1, '正在准备中...')
-            config_parser = ConfigParser(config_file_path)
-            config = config_parser.parse_config_file()
-
-            if not config:
-                self._update_progress(session_id, 0, '配置文件解析失败', 'error')
-                return None
-
-            prompt = config_parser.generate_ai_prompt(config)
-            if not prompt:
-                self._update_progress(session_id, 0, '提示词生成失败', 'error')
-                return None
-
-            # 步骤2: 正在向AI发送请求
-            self._update_progress(session_id, 2, '正在向AI发送请求...')
+            # 如果智能调度器启动失败，回退到原来的逻辑
+            self._update_progress(session_id, 0, '智能调度器启动失败，使用传统方式', 'error')
+            return None
             
-            # 获取题目数量，用于计算预期字符数
-            question_count = getattr(config, 'question_count', 2)
-            expected_chars = question_count * 300  # 每道题预估300字符
-            
-            # 创建进度回调函数 - 基于字符数的动态进度
-            received_chars = [0]  # 使用列表以便在闭包中修改
-            def ai_progress_callback(message, char_count=0):
-                if char_count > 0:
-                    received_chars[0] = char_count
-                    # 计算第3步的进度百分比 (0-100)
-                    char_progress = min(100, (received_chars[0] / expected_chars) * 100)
-                    progress_message = f'正在生成题目... ({char_progress:.1f}%)'
-                    self._update_progress(session_id, 3, progress_message)
-                else:
-                    self._update_progress(session_id, 3, message)
-            
-            # 步骤3: 正在生成题目 (动态进度)
-            self._update_progress(session_id, 3, '正在生成题目...')
-            questions = self.ai_service.generate_questions(prompt, ai_progress_callback)
-
-            if not questions:
-                self._update_progress(session_id, 0, 'AI题目生成失败', 'error')
-                return None
-
-            # 步骤4: 题目生成完成
-            self._update_progress(session_id, 4, '题目生成完成！')
-            session = Session(
-                session_id=session_id,
-                questions=questions,
-                start_time=datetime.now()
-            )
-
-            self.sessions[session_id] = session
-            
-            # 完成
-            self._update_progress(session_id, 4, '题目生成完成！', 'completed')
-            return session_id
-
         except Exception as e:
             print(f"创建会话失败: {str(e)}")
             self._update_progress(session_id, 0, f'生成失败: {str(e)}', 'error')
             return None
+
+    def _continue_generation(self, session_id: str, config_file_path: str):
+        """继续生成剩余题目
+
+        Args:
+            session_id: 会话ID
+            config_file_path: 配置文件路径
+        """
+        try:
+            # 等待题目生成完成
+            max_wait_time = 60  # 最大等待60秒
+            wait_interval = 1  # 每1秒检查一次
+            elapsed_time = 0
+
+            while elapsed_time < max_wait_time:
+                if self.smart_scheduler.is_generation_completed(session_id):
+                    break
+                time.sleep(wait_interval)
+                elapsed_time += wait_interval
+
+            # 获取所有生成的题目
+            all_questions = self.smart_scheduler.get_questions(session_id)
+            
+            if all_questions and len(all_questions) > 0:
+                # 更新会话中的题目
+                session = self.get_session(session_id)
+                if session:
+                    # 保存原有的答题记录
+                    existing_answers = session.answers[:]
+                    
+                    # 更新题目列表
+                    session.questions = all_questions
+                    
+                    # 恢复答题记录
+                    session.answers = existing_answers
+                    
+                    # 注意：不要更新会话的总题目数，因为它应该保持为配置文件中指定的数量
+                    # session.total_questions = len(all_questions)  # 错误的做法
+                    # 正确的做法是保持原有的total_questions不变
+                    
+                    print(f"会话 {session_id} 的题目已更新为 {len(all_questions)} 道")
+            
+        except Exception as e:
+            print(f"继续生成题目失败: {str(e)}")
 
     def _update_progress(self, session_id: str, step: int, message: str, status: str = 'in_progress'):
         """更新生成进度
@@ -217,8 +303,45 @@ class QuestionService:
         Returns:
             Optional[Dict]: 进度信息，不存在返回None
         """
-        return self.generation_progress.get(session_id)
+        # 首先检查传统的进度跟踪
+        if session_id in self.generation_progress:
+            progress = self.generation_progress.get(session_id)
+            # 如果传统进度已完成，直接返回
+            if progress and progress.get('status') == 'completed':
+                return progress
+            
+        # 检查智能调度器的进度
+        scheduler_progress = self.smart_scheduler.get_progress(session_id)
+        if scheduler_progress:
+            # 将智能调度器的进度信息转换为前端期望的格式
+            status = scheduler_progress.status.value
+            progress_percent = 100 if scheduler_progress.status == SchedulerStatus.COMPLETED else 
+                            50 if scheduler_progress.first_batch_ready else 0
+            current_step = 4 if scheduler_progress.status == SchedulerStatus.COMPLETED else 
+                            3 if scheduler_progress.first_batch_ready else 1
+            
+            # 如果智能调度器已完成，更新传统进度跟踪
+            if scheduler_progress.status == SchedulerStatus.COMPLETED:
+                if session_id in self.generation_progress:
+                    self.generation_progress[session_id].update({
+                        'status': 'completed',
+                        'progress': 100,
+                        'message': scheduler_progress.message,
+                        'total_steps': 4,
+                        'current_step': 4
+                    })
+                
+            return {
+                'status': status,
+                'progress': progress_percent,
+                'message': scheduler_progress.message,
+                'total_steps': 4,
+                'current_step': current_step
+            }
         
+        # 返回传统进度跟踪（如果存在）
+        return self.generation_progress.get(session_id)
+
     def clear_generation_progress(self, session_id: str):
         """清理生成进度记录
         
@@ -250,7 +373,12 @@ class QuestionService:
         """
         session = self.get_session(session_id)
         if session:
-            return session.get_current_question()
+            current_question = session.get_current_question()
+            if current_question:
+                # 确保题目包含总题目数信息
+                if not hasattr(current_question, 'total_questions'):
+                    current_question.total_questions = getattr(session, 'total_questions', len(session.questions))
+                return current_question
         return None
 
     def submit_answer(self, session_id: str, user_answer: str, time_spent: int = 0) -> Optional[Dict]:
@@ -375,7 +503,9 @@ class QuestionService:
         if not session:
             return False
 
+        # 检查是否可以进入下一题
         if session.can_go_next():
+            # 直接增加索引，因为我们已经在can_go_next中检查了边界条件
             session.current_index += 1
             return True
 

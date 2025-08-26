@@ -31,6 +31,7 @@ class Question:
         correct_answer: 正确答案
         explanation: 答案解析
         score: 题目分值
+        total_questions: 总题目数（用于前端显示）
     """
     id: str
     type: QuestionType
@@ -40,6 +41,8 @@ class Question:
     score: int = 10
     options: Optional[List[str]] = None
     scoring_criteria: Optional[Dict] = None  # 新增评分标准字段
+    total_questions: int = 0  # 新增总题目数属性
+
     def is_multiple_choice(self) -> bool:
         """判断是否为选择题（包括单选和多选）
 

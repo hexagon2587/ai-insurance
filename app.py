@@ -17,7 +17,7 @@ app = Flask(__name__)
 app.config.from_object(Config)
 
 # 初始化服务
-api_key = "4406165f7be4492898e15676af361a69.hUnhSTjnXvLwd0PQ"
+api_key = "ce57bf3d33ab40b590273e1210767ffc.b9vc9HWJVZ1kLSNh"
 ai_service = AIService(api_key)
 question_service = QuestionService(ai_service)
 
@@ -43,38 +43,20 @@ def generate_questions():
         # 使用固定的配置文件路径
         config_file_path = Config.CONFIG_FILE_PATH
         
-        # 在后台线程中异步生成题目
-        def generate_in_background(config_path):
-            question_service.create_session_from_config(config_path)
+        # 让题目服务自己生成session_id，确保一致性
+        session_id = question_service.create_session_from_config(config_file_path)
         
-        # 预先生成session_id用于进度跟踪
-        import uuid
-        session_id = str(uuid.uuid4())
-        
-        # 初始化进度跟踪
-        question_service.generation_progress[session_id] = {
-            'status': 'starting',
-            'progress': 0,
-            'message': '正在准备中...',
-            'total_steps': 4,
-            'current_step': 1
-        }
-        
-        # 启动后台生成线程
-        thread = threading.Thread(
-            target=lambda: question_service.create_session_from_config_with_id(config_file_path, session_id)
-        )
-        thread.daemon = True
-        thread.start()
-        
-        # 将会话ID存储到Flask session中
-        session['session_id'] = session_id
-
-        return jsonify({
-            'success': True,
-            'session_id': session_id,
-            'message': '题目生成已开始，请等待...'
-        })
+        if session_id:
+            return jsonify({
+                'success': True,
+                'session_id': session_id,
+                'message': '题目生成已开始，请等待...'
+            })
+        else:
+            return jsonify({
+                'success': False,
+                'message': '题目生成失败'
+            }), 500
 
     except Exception as e:
         print(f"启动题目生成时发生错误: {str(e)}")  # 服务器端日志
@@ -110,7 +92,7 @@ def get_current_question(session_id):
             'content': current_question.content,
             'score': current_question.score,
             'current_index': quiz_session.current_index,
-            'total_questions': len(quiz_session.questions),
+            'total_questions': current_question.total_questions or getattr(quiz_session, 'total_questions', len(quiz_session.questions)),  # 优先使用题目的总题目数
             'can_go_next': quiz_session.can_go_next(),
             'can_go_previous': quiz_session.can_go_previous(),
             'is_answered': quiz_session.is_current_question_answered(),

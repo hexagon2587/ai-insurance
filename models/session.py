@@ -30,6 +30,7 @@ class Session:
         current_index: 当前题目索引
         start_time: 开始时间
         status: 会话状态
+        total_questions: 总题目数（用于异步加载）
     """
     session_id: str
     questions: List[Question] = field(default_factory=list)
@@ -37,6 +38,7 @@ class Session:
     current_index: int = 0
     start_time: datetime = field(default_factory=datetime.now)
     status: SessionStatus = SessionStatus.ACTIVE
+    total_questions: int = 0  # 新增总题目数属性
 
     def get_current_question(self) -> Optional[Question]:
         """获取当前题目
@@ -45,7 +47,11 @@ class Session:
             Optional[Question]: 当前题目，如果索引超出范围则返回None
         """
         if 0 <= self.current_index < len(self.questions):
-            return self.questions[self.current_index]
+            question = self.questions[self.current_index]
+            # 确保题目包含总题目数信息
+            if not hasattr(question, 'total_questions') or question.total_questions == 0:
+                question.total_questions = self.total_questions or len(self.questions)
+            return question
         return None
 
     def can_navigate_to(self, index: int) -> bool:
@@ -57,8 +63,8 @@ class Session:
         Returns:
             bool: 是否可以导航
         """
-        # 只能导航到已答题目或当前题目
-        return 0 <= index <= min(len(self.answers), len(self.questions) - 1)
+        # 可以导航到已生成的题目或正在生成的题目
+        return 0 <= index < self.total_questions
 
     def can_go_next(self) -> bool:
         """判断是否可以进入下一题
@@ -66,8 +72,10 @@ class Session:
         Returns:
             bool: 当前题目已答且不是最后一题时可以进入下一题
         """
-        current_answered = len(self.answers) > self.current_index
-        not_last_question = self.current_index < len(self.questions) - 1
+        # 检查当前题目是否已回答
+        current_answered = self.is_current_question_answered()
+        # 检查是否不是最后一题（基于总题目数而不是当前已生成的题目数）
+        not_last_question = self.current_index < self.total_questions - 1
         return current_answered and not_last_question
 
     def can_go_previous(self) -> bool:
