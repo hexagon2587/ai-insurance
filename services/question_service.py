@@ -315,9 +315,9 @@ class QuestionService:
         if scheduler_progress:
             # 将智能调度器的进度信息转换为前端期望的格式
             status = scheduler_progress.status.value
-            progress_percent = 100 if scheduler_progress.status == SchedulerStatus.COMPLETED else 
+            progress_percent = 100 if scheduler_progress.status == SchedulerStatus.COMPLETED else \
                             50 if scheduler_progress.first_batch_ready else 0
-            current_step = 4 if scheduler_progress.status == SchedulerStatus.COMPLETED else 
+            current_step = 4 if scheduler_progress.status == SchedulerStatus.COMPLETED else \
                             3 if scheduler_progress.first_batch_ready else 1
             
             # 如果智能调度器已完成，更新传统进度跟踪
@@ -507,6 +507,20 @@ class QuestionService:
         if session.can_go_next():
             # 直接增加索引，因为我们已经在can_go_next中检查了边界条件
             session.current_index += 1
+            
+            # 如果使用了智能调度器，检查是否需要等待题目生成
+            if hasattr(self, 'smart_scheduler') and session.current_index >= len(session.questions):
+                # 等待题目生成完成（最多等待5秒）
+                max_wait_time = 5
+                wait_interval = 0.1
+                elapsed_time = 0
+                
+                while elapsed_time < max_wait_time:
+                    if session.current_index < len(session.questions):
+                        break
+                    time.sleep(wait_interval)
+                    elapsed_time += wait_interval
+            
             return True
 
         return False

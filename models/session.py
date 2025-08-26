@@ -76,6 +76,7 @@ class Session:
         current_answered = self.is_current_question_answered()
         # 检查是否不是最后一题（基于总题目数而不是当前已生成的题目数）
         not_last_question = self.current_index < self.total_questions - 1
+        # 允许导航到下一题，即使下一题尚未加载完成
         return current_answered and not_last_question
 
     def can_go_previous(self) -> bool:
